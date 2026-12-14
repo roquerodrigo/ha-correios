@@ -46,8 +46,8 @@ class CorreiosAccountDevice:
 
     def register(self, hass: HomeAssistant) -> str:
         """Registra o dispositivo da conta e retorna o id dele no device registry."""
-        device = dr.async_get(hass).async_get_or_create(
+        device = dr.async_get(hass).async_get_or_create_from_info(
             config_entry_id=self._entry.entry_id,
-            **self.info,
+            device_info=self.info,
         )
         return device.id
