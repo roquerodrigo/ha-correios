@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.3.2](https://github.com/roquerodrigo/ha-correios/compare/v1.3.1...v1.3.2) (2026-12-14)
+
+A integração passa a exigir o Home Assistant 2026.12.2 e deixa de gerar o aviso de depreciação ao registrar o dispositivo da conta.
+
+### Mudanças incompatíveis
+
+- A versão mínima do Home Assistant sobe para 2026.12.2; atualize o Home Assistant antes de instalar esta versão da integração. ([#56](https://github.com/roquerodrigo/ha-correios/pull/56))
+
+### Correções
+
+- Corrige o aviso de depreciação do Home Assistant exibido a cada inicialização ao registrar o dispositivo da conta, uso que deixaria de funcionar no Home Assistant 2027.12. ([#56](https://github.com/roquerodrigo/ha-correios/pull/56))
+
 ## [1.3.1](https://github.com/roquerodrigo/ha-correios/compare/v1.3.0...v1.3.1) (2026-11-26)
 
 ### Correções
