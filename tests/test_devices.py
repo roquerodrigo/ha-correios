@@ -58,9 +58,9 @@ async def test_account_sensors_stay_on_the_account_device(hass, setup_integratio
 
 
 async def test_package_sensor_on_the_account_device_moves_to_its_package_device(
-    hass, mock_api_client, enable_custom_integrations
+    hass, mock_api_client
 ):
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     entry = MockConfigEntry(
         domain=DOMAIN,

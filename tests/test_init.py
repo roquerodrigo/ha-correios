@@ -12,12 +12,10 @@ async def test_setup_entry_creates_entities(hass, setup_integration):
     assert len(hass.states.async_all("event")) == 1
 
 
-async def test_setup_entry_uses_a_dedicated_http_session(
-    hass, mock_api_client, enable_custom_integrations
-):
+async def test_setup_entry_uses_a_dedicated_http_session(hass, mock_api_client):
     from unittest.mock import patch
 
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from custom_components.correios.const import DOMAIN
 
@@ -85,11 +83,9 @@ async def test_scan_interval_defaults_to_const(hass, setup_integration):
     )
 
 
-async def test_scan_interval_picks_up_options(
-    hass, mock_api_client, enable_custom_integrations
-):
+async def test_scan_interval_picks_up_options(hass, mock_api_client):
     from homeassistant.const import CONF_SCAN_INTERVAL
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from custom_components.correios.const import DOMAIN
 

@@ -12,7 +12,6 @@ from custom_components.correios.package_parser import parse_packages
 if TYPE_CHECKING:
     from collections.abc import Generator
 
-pytest_plugins = "pytest_homeassistant_custom_component"
 
 IN_TRANSIT_CODE = "AA111111111BR"
 SECOND_IN_TRANSIT_CODE = "AA444444444BR"
@@ -131,8 +130,8 @@ def mock_api_client(packages: dict) -> Generator:
 
 
 @pytest.fixture
-async def setup_integration(hass, mock_api_client, enable_custom_integrations):
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+async def setup_integration(hass, mock_api_client):
+    from pytest_homeassistant.common import MockConfigEntry
 
     from custom_components.correios.const import DOMAIN
 
