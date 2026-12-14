@@ -111,6 +111,19 @@ def build_raw_payload() -> dict:
     }
 
 
+@pytest.fixture(autouse=True)
+def fail_on_deprecated_usage(caplog: pytest.LogCaptureFixture) -> Generator:
+    """Falha o teste quando o Home Assistant relata um uso depreciado da integração."""
+    yield
+    reports = [
+        record.getMessage()
+        for phase in ("setup", "call")
+        for record in caplog.get_records(phase)
+        if record.name == "homeassistant.helpers.frame"
+    ]
+    assert not reports
+
+
 @pytest.fixture
 def raw_payload() -> dict:
     return build_raw_payload()
