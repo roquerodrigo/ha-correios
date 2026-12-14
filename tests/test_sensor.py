@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import async_fire_time_changed
+from pytest_homeassistant.common import async_fire_time_changed
 
 from custom_components.correios.const import DOMAIN
 from custom_components.correios.coordinator import MISSING_PACKAGE_GRACE_PERIOD
@@ -136,10 +136,8 @@ async def test_package_missing_beyond_grace_period_loses_its_sensor(
     )
 
 
-async def test_stale_registry_entry_is_removed_on_setup(
-    hass, mock_api_client, enable_custom_integrations
-):
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+async def test_stale_registry_entry_is_removed_on_setup(hass, mock_api_client):
+    from pytest_homeassistant.common import MockConfigEntry
 
     entry = MockConfigEntry(
         domain=DOMAIN,

@@ -4,7 +4,7 @@ from dataclasses import replace
 from datetime import timedelta
 
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import async_fire_time_changed
+from pytest_homeassistant.common import async_fire_time_changed
 
 from .conftest import IN_TRANSIT_CODE, SECOND_IN_TRANSIT_CODE
 

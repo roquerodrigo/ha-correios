@@ -38,12 +38,10 @@ Os dois gates espelham o CI (`.github/workflows/ci.yml`). Só os dispense quando
 
 A versão do Home Assistant é fixada em dois lugares e **precisa ser atualizada em conjunto**; caso contrário, CI, HACS e o harness de testes se desalinham:
 
-1. `pyproject.toml`, `[dependency-groups] dev` — `homeassistant==<X.Y.Z>` (runtime/lint do CI + mypy) **e** `pytest-homeassistant-custom-component==<release correspondente>` (o harness de testes traz o seu próprio `homeassistant` fixado; os dois pins precisam vir do mesmo release do HA, senão lint e testes resolvem cores diferentes).
+1. `pyproject.toml`, `[dependency-groups] dev` — `homeassistant==<X.Y.Z>` (runtime/lint do CI + mypy) **e** `pytest-homeassistant==<X.Y.Z>` (o harness de testes publicado pelo próprio Home Assistant, com a mesma versão do core e que fixa o seu `homeassistant`; os dois pins precisam ser iguais, senão lint e testes resolvem cores diferentes).
 2. `hacs.json` — `"homeassistant": "<X.Y.Z>"` (versão mínima do HA core exigida pelo HACS).
 
-Confira o pareamento no PyPI antes de commitar: o `requires_dist` do `pytest-homeassistant-custom-component` precisa listar o mesmo `homeassistant==<X.Y.Z>` fixado no `pyproject.toml`.
-
-O `pytest`, o `pytest-asyncio` e o `pytest-cov` não são fixados diretamente: o harness já os fixa, então eles sobem junto com ele. O Dependabot ignora tanto o `homeassistant` quanto o harness.
+O `pytest` e o `pytest-asyncio` não são fixados diretamente: o harness já os fixa, então eles sobem junto com ele. O `pytest-cov` não vem com o harness e é fixado no `pyproject.toml`. O Dependabot ignora tanto o `homeassistant` quanto o harness.
 
 ## Convenções que não são evidentes pelo código
 
