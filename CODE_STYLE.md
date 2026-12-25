@@ -2,7 +2,7 @@
 
 Convenções de estilo do projeto `ha-correios`. Antes de commitar,
 execute `uv run ruff format --check .`, `uv run ruff check .` e
-`uv run mypy custom_components/correios` — todos precisam terminar sem erros.
+`uv run mypy` — todos precisam terminar sem erros.
 Em seguida vem o `uv run pytest` (com o gate de cobertura de 90 %).
 
 **Sempre leia este arquivo antes de adicionar ou reestruturar código.**
@@ -39,34 +39,50 @@ Brasil, e por isso o idioma do repositório é o **português do Brasil**.
 
 ## Organização de arquivos
 
-- **Uma classe de nível superior por arquivo — inclusive TypedDicts e
-  dataclasses.** Várias classes semanticamente relacionadas (famílias de
-  exceções, entidades de sensor de uma plataforma, os payloads tipados e os
-  dados de runtime) são agrupadas em um diretório de pacote, com uma classe por
-  submódulo e um `__init__.py` reexportando os símbolos públicos.
-  - Exemplo: `exceptions/` contém `api_client_error.py`,
-    `api_client_communication_error.py`, `api_client_authentication_error.py`,
-    `api_client_listing_expired_error.py`, além do `__init__.py`.
-  - Exemplo: `data/` contém `package.py`, `package_event.py`,
-    `config_data.py`, `options_data.py`, `diagnostics_entry.py`,
-    `diagnostics_payload.py`, `runtime.py` e outros, além de um
-    `__init__.py`. Cada TypedDict e cada dataclass tem o seu próprio arquivo —
-    um `data.py` plano com várias classes é dívida de migração, não um layout
-    válido.
-  - **Flexibilizações**: um TypedDict ou alias `type` consumido por um único
-    módulo pode viver nesse módulo consumidor em vez de ter arquivo próprio, e
-    dataclasses folha que descrevem fragmentos do mesmo payload podem dividir um
-    módulo. O layout de pacote com uma classe por submódulo continua sendo o
-    padrão a partir do momento em que uma estrutura é compartilhada entre
-    módulos.
-- **Os aliases `type` são a exceção: eles vivem em `data/__init__.py`**, junto
-  das reexportações (`JsonPrimitive`, `JsonValue`, `JsonObject`,
-  `CorreiosConfigEntry`), e não em arquivos próprios.
-- **Funções auxiliares** podem viver no mesmo arquivo da única classe que as usa
-  (por exemplo, `_verify_response_or_raise` em `api.py`).
+- **A raiz da integração só tem os módulos que o Home Assistant procura pelo
+  nome** (`__init__.py`, `config_flow.py`, `diagnostics.py`), além do `const.py`.
+  Todo o resto fica em um pacote com o nome do seu conceito:
+
+  | Pacote | Contém |
+  |---|---|
+  | `api/` | `client.py`, `http_response.py`, `parsers/` (resposta para modelo) e `exceptions/` |
+  | `card/` | o registro do card do Lovelace nos dashboards |
+  | `coordinators/` | um coordinator por arquivo |
+  | `devices/` | os dispositivos da conta e de cada pacote |
+  | `entities/` | as entidades base |
+  | `event/`, `sensor/` | uma entidade por arquivo, e o `__init__.py` com `PARALLEL_UPDATES` e `async_setup_entry` |
+  | `flows/` | o options flow e o formulário das credenciais |
+  | `models/` | os tipos de dados, agrupados por assunto (`package/`, `config/`, `diagnostics/`) |
+  | `registry/` | os pacotes que o Home Assistant já tem registrados |
+  | `tracking/` | o que muda e o que falta de uma consulta para a outra |
+  | `www/` | o card, servido em `/correios` |
+
+- **Uma classe de nível superior por arquivo, sem exceções**: entidades, modelos,
+  TypedDicts, enums e exceções. Uma plataforma é um pacote mesmo com uma única
+  entidade.
+- Agrupe por conceito e depois por tipo. Divida um pacote que comece a misturar
+  dois assuntos, e não repita o nome dele nos arquivos de dentro
+  (`models/package/event.py`, não `package_event.py`).
+- Um pacote reexporta no `__init__.py` o que é usado fora dele, e quem está fora
+  importa do pacote, não do arquivo.
+- Uma função auxiliar fica no arquivo da classe que a utiliza, ou em um arquivo
+  com o nome do que ela faz. Aliases `type` ficam junto do modelo que descrevem;
+  os de JSON, em `models/json_types.py`.
 - **O `__init__.py` do pacote da integração** conecta `async_setup_entry`,
-  `async_unload_entry`, `async_remove_entry`, `async_reload_entry` e
+  `async_unload_entry`, `async_remove_entry` e
   `async_remove_config_entry_device`, e nada mais.
+
+## Modelos
+
+- Um modelo é um **valor limpo**: `@dataclass(frozen=True, slots=True)` com
+  campos e, no máximo, properties que só os leem.
+- Nenhuma conversão dentro dele (`from_api`, `to_dict`), nenhum I/O e nada do Home
+  Assistant. Um parser em `api/parsers/` transforma a resposta no modelo e
+  confere os tipos. Um valor que o site não informa é `None`. O status do pacote
+  e a descrição de um evento são a exceção: o site sempre os traz, e na falta
+  deles o texto fica vazio.
+- `TypedDict` só para o que é JSON de verdade: os dados e as opções da entry, os
+  diagnósticos e os recursos de dashboard.
 
 ## Entidades: uma classe por entidade
 
@@ -74,48 +90,36 @@ Brasil, e por isso o idioma do repositório é o **português do Brasil**.
   nunca compartilhe uma classe genérica parametrizada por uma subclasse de
   `EntityDescription` com campos chamáveis como `value_fn` ou `action_fn`.
   Codifique o comportamento da entidade diretamente na classe, via `@property` e
-  constantes `_attr_*` de nível de classe (ou uma instância simples de
-  `EntityDescription` atribuída no nível da classe).
-  - Não escreva uma subclasse `<DOMAIN><Platform>Description` com um campo
-    `value_fn` / `action_fn`.
-  - Escreva `<DOMAIN><Name><Platform>` (por exemplo, `CorreiosStatusSensor`,
-    `CorreiosCancelButton`, `CorreiosDoorBinarySensor`).
+  constantes `_attr_*` de nível de classe.
 - O motivo: cada entidade é um contrato distinto; misturá-las em uma classe
   genérica esconde o contrato atrás de indireção e desestimula o refinamento por
   entidade (ícones, atributos de estado, lógica própria).
-- **Os ícones das entidades ficam no `icons.json`**
-  (`entity.<platform>.<translation_key>.default`), indexados pelo
-  `translation_key` da entidade — e não em `_attr_icon`. O arquivo de ícones
-  aceita variantes por estado e por faixa e mantém a apresentação fora do
-  Python.
+- **Tudo o que descreve a entidade fica na classe dela**, inclusive o ícone
+  (`_attr_icon`, ou uma propriedade `icon` quando ele acompanha o estado). Só o
+  nome e os textos de estado ficam em `translations/`, um por idioma.
 
 ## Nomenclatura
 
 - Classes públicas têm o prefixo `Correios`.
 - Entidades concretas de plataforma terminam com o tipo da entidade:
-  `CorreiosSensor`, `CorreiosBinarySensor`,
-  `CorreiosSwitch`.
+  `CorreiosNextDeliverySensor`, `CorreiosPackageUpdateEvent`.
 - Classes de exceção terminam com `Error`: `CorreiosApiClientError`,
   `…CommunicationError`, `…AuthenticationError`.
 - Atributos / funções privados têm o prefixo `_`.
 
 ## Tipagem
 
-**Tipagem estrita. Sem genéricos, sem `Any`.** O mypy (`uv run mypy custom_components/correios`) impõe isso.
+**Tipagem estrita. Sem genéricos, sem `Any`.** O mypy (`uv run mypy`) impõe isso.
 
 Proibidos: `typing.Any`, `object` como tipo de valor, `dict` / `list` / `tuple` /
 `set` sem parâmetros, `dict[str, Any]`, `Mapping[str, Any]`.
 
 Obrigatórios:
 
-- `TypedDict` para estruturas conhecidas de dict / JSON (veja o pacote `data/`
-  para os exemplos canônicos: `CorreiosConfigData`,
-  `CorreiosOptionsData`, `CorreiosDiagnosticsPayload`,
-  um por arquivo).
-- `@dataclass` para registros estruturados (`CorreiosData` em
-  `data/runtime.py`).
+- Dataclasses imutáveis para os modelos e `TypedDict` para o que é JSON de
+  verdade (veja "Modelos").
 - Aliases `type` nomeados para estruturas recursivas / compartilhadas —
-  `JsonPrimitive`, `JsonValue`, `JsonObject` em `data/__init__.py`.
+  `JsonPrimitive`, `JsonValue`, `JsonObject` em `models/json_types.py`.
 - `frozenset[str]` / `tuple[str, ...]` para coleções fixas de strings.
 - `cast("TypedDictName", value)` nas fronteiras com o framework do HA que nos
   entregam um tipo permissivo (por exemplo, `entry.data` é
@@ -128,34 +132,25 @@ estreitamento deliberado — veja o `config_flow.py` para o exemplo canônico.
 
 ## Propriedades e `__init__`
 
-- **Sempre prefira `@property`** a atribuir valores `_attr_*` no `__init__`.
-  As propriedades são calculadas sob demanda a partir de campos guardados na
-  classe pai (por exemplo, `self.coordinator`, `self.entity_description`).
+- **Um valor fixo é uma constante `_attr_*` da classe; um valor que pode mudar é
+  uma `@property`.** `translation_key`, `icon`, `device_class`, `state_class` e
+  `entity_category` são constantes; `unique_id`, `device_info`, `available`, o
+  estado e os atributos são properties.
+- **Nunca atribua `_attr_*` no `__init__` nem em um método.** O estado que a
+  própria entidade guarda é um campo privado lido por uma property.
 - Quando o corpo do `__init__` só chamaria `super().__init__(...)`, omita o
   `__init__` por completo e deixe o Python herdar o da classe pai.
-- Constantes de nível de classe como `_attr_attribution = ATTRIBUTION` e
-  `_attr_has_entity_name = True` são aceitáveis — elas não dependem do estado da
-  instância.
 
 ## Imports
 
-- Sempre comece todo módulo com `from __future__ import annotations`, para que
-  as anotações de tipo virem strings avaliadas sob demanda e o custo em runtime
-  dos imports sob `if TYPE_CHECKING` seja zero.
-- Imports relativos dentro do mesmo pacote (`from .module import …`) são o
-  padrão.
+- Sem `from __future__ import annotations`. O Python 3.14 só avalia as anotações
+  quando elas são lidas, então um nome importado sob `TYPE_CHECKING` dispensa
+  aspas. As aspas permanecem em `cast("Name", value)` e nos colchetes de uma
+  classe base.
+- Imports relativos (`from .module import …`, `from ..models import …`) são o
+  padrão, e o `TID252` é ignorado no projeto inteiro.
 - Mova os imports usados apenas para tipagem para um bloco `TYPE_CHECKING`
-  (Ruff `TC001`/`TC003`):
-
-  ```python
-  from __future__ import annotations
-  from typing import TYPE_CHECKING
-
-  if TYPE_CHECKING:
-      from collections.abc import Mapping
-      from .data import CorreiosConfigData
-  ```
-
+  (Ruff `TC001`/`TC003`).
 - Comentários `noqa` são reservados a restrições inevitáveis do framework (por
   exemplo, `# noqa: ARG001` para parâmetros de callback do HA que precisam
   existir mas ficam sem uso). Documente o motivo na própria linha quando não for
@@ -198,16 +193,18 @@ estreitamento deliberado — veja o `config_flow.py` para o exemplo canônico.
   ```
 
 - Níveis:
-  - `debug` — resumos de consultas bem-sucedidas, diagnósticos de cada ciclo.
-  - `info` — eventos únicos do ciclo de vida (setup concluído, fluxo de reauth
-    iniciado).
-  - `warning` — falhas recuperáveis (erro transitório da API, uso de fallback).
+  - `debug` — o que se repete a cada consulta: resumos, itens ignorados e falhas
+    dentro do período de tolerância. Depois dele, o próprio coordinator registra
+    a falha uma vez, e a volta também.
+  - `info` — eventos únicos do ciclo de vida.
+  - `warning` — uma condição recuperável que o usuário precisa conhecer e que não
+    se repete a cada consulta.
   - `error` / `exception` — falhas irrecuperáveis no ciclo atual; use
     `exception` com exceções capturadas dentro de blocos `except` para obter o
     traceback completo.
-- Nunca registre segredos em log (`token`, `password`, `key`, cabeçalhos
-  completos). O mapeamento `Coordinator → UpdateFailed` deve descartar a forma
-  textual da exceção original quando ela puder expô-los.
+- Nunca registre segredos em log, nem URLs, formulários ou respostas inteiras.
+  Quando a exceção original pode citá-los, levante a nossa com `from None`: com
+  `from exception` o traceback ainda os imprime.
 
 ## Mensagens de erro
 
@@ -218,51 +215,51 @@ estreitamento deliberado — veja o `config_flow.py` para o exemplo canônico.
   `config_flow` remove os espaços do usuário antes de contatar a API).
 - As exceções próprias seguem a mesma hierarquia:
   `CorreiosApiClientError` (base) → `…CommunicationError` (timeout, conexão,
-  DNS) e `…AuthenticationError` (HTTP 401 do formulário de login). Encapsule os erros crus do upstream
-  na fronteira do cliente da API; tudo acima dele captura apenas a hierarquia
+  DNS, status HTTP de erro), `…AuthenticationError` (HTTP 401 do formulário de
+  login) e `…ListingExpiredError`. Encapsule os erros crus do upstream na
+  fronteira do cliente da API; tudo acima dele captura apenas a hierarquia
   própria.
+- As mensagens citam o caminho da requisição, nunca a URL completa.
 
 ## Coordinator e dados de runtime
 
 - Todo o estado da API passa por `entry.runtime_data: CorreiosData`
-  (`data/runtime.py`). Nunca guarde estado da integração em `hass.data` — o
-  `runtime_data` é descartado automaticamente no unload; o padrão legado
-  `hass.data[DOMAIN][entry_id]` não é.
-- O coordinator é tipado como `DataUpdateCoordinator[CorreiosPackages]`
-  (código de rastreamento → `CorreiosPackage`). O `_async_update_data` retorna o
-  payload tipado.
+  (`models/runtime_data.py`). Nunca guarde estado da integração em `hass.data`
+  (a única exceção é a sentinela `_STATIC_PATH_REGISTERED_KEY` de
+  `card/registration.py`, que vale por `hass`, não por entry).
+- O `CorreiosPackagesCoordinator` é tipado como
+  `DataUpdateCoordinator["CorreiosTrackedPackages"]` e recebe a entry, o cliente e
+  os pacotes já registrados no construtor. Usa `always_update=False`: os modelos
+  se comparam por valor, e o HA não reescreve estados quando nada mudou.
 - Use `await coordinator.async_config_entry_first_refresh()` durante o
   `async_setup_entry` (e não `async_refresh()`) — uma primeira atualização que
   falha lança `ConfigEntryNotReady`, e o HA tenta novamente com backoff de forma
   automática.
-- Passe `always_update=False` ao coordinator quando o TypedDict do payload
-  puder ser comparado de forma limpa com `__eq__`; o HA então pula os callbacks
-  dos listeners e as escritas de estado quando os dados não mudaram.
-- Use `self.async_contexts()` dentro do `_async_update_data` para limitar o
-  trabalho de API às entidades atualmente inscritas — entidades desabilitadas
-  não devem provocar chamadas de rede.
 - Mapeamento de erros dentro do `_async_update_data`:
-  - Erros de comunicação → `raise UpdateFailed("Failed to …: %s" % err)`. Passe
-    `retry_after=<segundos>` quando o upstream sinalizar um backoff explícito
-    (por exemplo, `Retry-After` de um HTTP 429).
-  - Erros de autenticação → `raise ConfigEntryAuthFailed(...)` — o HA cancela as
+  - Erros do cliente devolvem os últimos dados conhecidos durante
+    `FAILURE_GRACE_PERIOD` (1 h) e só viram `UpdateFailed` depois disso.
+  - Erros de autenticação → `ConfigEntryAuthFailed` — o HA cancela as
     atualizações seguintes e inicia o fluxo `SOURCE_REAUTH`.
-  - Nunca deixe strings cruas de exceções do upstream chegarem ao
-    `UpdateFailed` quando puderem carregar tokens; converta-as em uma mensagem
-    saneada no cliente da API.
+  - Os dois levam uma `translation_key`, porque aparecem na página da integração.
+- **Nunca remova dispositivos nem entidades por causa de uma única resposta.** Um
+  pacote só sai depois de faltar durante todo o `MISSING_PACKAGE_GRACE_PERIOD`
+  (veja "Pacotes que somem e voltam" no `CLAUDE.md`).
 
 ## Config / options / repairs / diagnostics
 
 - O `config_flow.py` contém os passos `user`, `reauth`, `reauth_confirm` e
-  `reconfigure`, todos compartilhando um único helper `_validate` e um único
-  construtor `_credentials_schema`.
-- O `options_flow.py` contém a única classe `CorreiosOptionsFlow`. Novas chaves
+  `reconfigure`, todos compartilhando um único `_async_validate` e o formulário de
+  `flows/credentials_schema.py`.
+- O `flows/options_flow.py` contém o `CorreiosOptionsFlow`, um
+  `OptionsFlowWithReload`. Não registre um update listener: junto com o
+  `async_update_reload_and_abort` ele recarrega a entry duas vezes. Novas chaves
   de opção entram no TypedDict `CorreiosOptionsData`, em
-  `data/options_data.py`.
+  `models/config/options_data.py`; o formulário grava números com casas decimais.
 - Não existe `repairs.py`: a integração não registra issues. Adicione a
   plataforma junto com a primeira issue, com as strings em
   `issues.<issue_id>`.
-- O `diagnostics.py` retorna `CorreiosDiagnosticsPayload`. As chaves sensíveis
+- O `diagnostics.py` retorna `CorreiosDiagnosticsPayload`, sem o título da entry,
+  e funciona também numa entry que falhou ao carregar. As chaves sensíveis
   entram na constante `TO_REDACT: frozenset[str]`.
 
 ## Traduções
@@ -270,9 +267,10 @@ estreitamento deliberado — veja o `config_flow.py` para o exemplo canônico.
 - Dois locales: `en.json` e `pt-BR.json`. O `tests/test_translations.py`
   parametriza todos os locales e falha se os conjuntos de chaves aninhadas
   divergirem.
-- As strings de issue ficam em `issues.<issue_id>`; as de opções, em
-  `options.step.init.data`; as de fluxo, em `config.step.<step_id>`; os nomes de
-  entidade, em `entity.<platform>.<key>.name`.
+- As strings de opções ficam em `options.step.init`; as de fluxo, em
+  `config.step.<step_id>`; os nomes de entidade, em
+  `entity.<platform>.<key>.name`; os erros exibidos ao usuário, em
+  `exceptions.<key>.message`. Todo campo de formulário tem uma `data_description`.
 
 ## Requisitos de publicação no HACS
 
@@ -295,7 +293,7 @@ precisam ficar verdes:
   comentários, então a escolha fica registrada aqui: `service`, porque uma
   config entry representa uma conta em um serviço de nuvem.
 - O `hacs.json`, na raiz do repositório, fixa a versão mínima do HA core pela
-  chave `homeassistant`. Este é o terceiro pin do HA (veja o `CLAUDE.md`).
+  chave `homeassistant`, igual à do `pyproject.toml` (veja o `CLAUDE.md`).
 - O `hacs.json` declara `"country": ["BR"]` (ISO 3166-1 alpha-2): os Correios
   só existem no Brasil. Quem define outro país nas opções do HACS deixa de ver o
   repositório na loja; quem não define país, ou define o Brasil, continua vendo.
@@ -333,8 +331,7 @@ Marketplace, entre os marcadores que escondem o bloco no Marketplace:
 - `owner=` é sempre `roquerodrigo`; `repository=` é o nome do repositório.
 - `category=integration` para uma integração; `category=plugin` para um
   repositório de card do Lovelace.
-- O redirecionamento `hacs_repository` abre o HACS antes do Home Assistant
-  2026.11 e o Marketplace a partir dele, então o botão serve às duas versões.
+- O redirecionamento `hacs_repository` abre o Marketplace.
 - Não há separador `---` depois do cabeçalho.
 - As seções Instalação, Contribuindo e Licença também ficam entre os
   marcadores, porque só fazem sentido no GitHub. Como os títulos não ganham
@@ -402,16 +399,17 @@ notas da release e o `CHANGELOG.md`:
 - A configuração do Ruff fica no `pyproject.toml` (`[tool.ruff]`), com
   `select = ["ALL"]`.
 - A configuração do mypy fica no `pyproject.toml` (`[tool.mypy]`). Execute os
-  dois com `uv run ruff check .` e `uv run mypy custom_components/correios`.
+  dois com `uv run ruff check .` e `uv run mypy`.
 - Após cada alteração, execute `uv run ruff format --check .`,
-  `uv run ruff check .`, `uv run mypy custom_components/correios`,
+  `uv run ruff check .`, `uv run mypy`,
   `uv run pytest` e
   `node --check custom_components/correios/www/correios-card.js`. Os gates
   espelham o CI. O `scripts/lint` é um wrapper fino que apenas encadeia esses
   cinco comandos — executá-lo ou executar os
   comandos diretamente dá no mesmo; o wrapper existe para que CI, documentação e
   hábitos locais compartilhem uma única fonte da verdade.
-- Os testes ficam em `tests/`, espelhando o layout de produção. O gate de
+- Os testes ficam em `tests/`, espelhando o layout de produção, e o
+  `tests/test_compatibility.py` fixa o contrato com as instalações existentes. O gate de
   cobertura de 90 % (`pyproject.toml`, `[tool.pytest.ini_options]`) impede que
   código sem teste entre despercebido. Quando um teste exercita um estado
   impossível sob os novos tipos, atualize-o ou remova-o — nunca enfraqueça o

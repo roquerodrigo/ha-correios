@@ -9,8 +9,9 @@ com:
 
 - a versão do Home Assistant e a versão da integração;
 - o que você fez, o que esperava e o que aconteceu;
-- os diagnósticos baixados no menu da integração (o usuário, a senha e os
-  códigos de rastreamento são removidos) e as linhas relevantes do log.
+- os diagnósticos baixados no menu da integração (sem o usuário, a senha, os
+  códigos de rastreamento e os lugares dos pacotes) e as linhas relevantes do
+  log.
 
 ## Ambiente de desenvolvimento
 
@@ -34,7 +35,7 @@ três primeiras rodam a cada commit.
 ```bash
 uv run ruff format .                                          # formatação
 uv run ruff check . --fix                                     # lint
-uv run mypy custom_components/correios                        # tipos
+uv run mypy                                                   # tipos
 uv run pytest                                                 # testes, a cobertura precisa ficar em 90 % ou mais
 node --check custom_components/correios/www/correios-card.js  # sintaxe do card
 ```
