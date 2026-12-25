@@ -30,15 +30,12 @@ class CorreiosCardRegistration:
     """
     Serve o card que acompanha a integração e o mantém registrado nos dashboards.
 
-    O card é registrado como recurso de dashboard do Lovelace, e não como
-    módulo extra do frontend: os módulos extras são embutidos no index.html
-    apenas nas páginas servidas depois que esta integração começou o setup,
-    então um dashboard aberto enquanto o Home Assistant ainda iniciava exibia
-    um erro de configuração até um recarregamento manual. Os recursos de
-    dashboard persistem no storage e são buscados a cada carregamento do
-    dashboard, o que fecha essa janela de inicialização. O add_extra_js_url()
-    permanece apenas como fallback para recursos em modo YAML, que não podem
-    ser gerenciados por código.
+    O card é um recurso de dashboard do Lovelace, e não um módulo extra do
+    frontend: módulos extras só entram nas páginas servidas depois do setup desta
+    integração, e um dashboard aberto durante a inicialização do Home Assistant
+    ficaria sem o card. Recursos persistem em storage e são buscados a cada
+    carregamento do dashboard. O add_extra_js_url() é o fallback para recursos em
+    modo YAML, que não podem ser gerenciados por código.
     """
 
     def __init__(self, hass: HomeAssistant) -> None:

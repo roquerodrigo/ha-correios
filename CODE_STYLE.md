@@ -241,9 +241,10 @@ estreitamento deliberado — veja o `config_flow.py` para o exemplo canônico.
   - Erros de autenticação → `ConfigEntryAuthFailed` — o HA cancela as
     atualizações seguintes e inicia o fluxo `SOURCE_REAUTH`.
   - Os dois levam uma `translation_key`, porque aparecem na página da integração.
-- **Nunca remova dispositivos nem entidades por causa de uma única resposta.** Um
-  pacote só sai depois de faltar durante todo o `MISSING_PACKAGE_GRACE_PERIOD`
-  (veja "Pacotes que somem e voltam" no `CLAUDE.md`).
+- **A ausência de um pacote numa resposta não o remove.** Ele só sai depois de
+  faltar durante todo o `MISSING_PACKAGE_GRACE_PERIOD` (veja "Pacotes que somem e
+  voltam" no `CLAUDE.md`). Só o pacote entregue além da retenção, ou sem uma data
+  legível, sai na hora.
 
 ## Config / options / repairs / diagnostics
 
@@ -402,10 +403,11 @@ notas da release e o `CHANGELOG.md`:
   dois com `uv run ruff check .` e `uv run mypy`.
 - Após cada alteração, execute `uv run ruff format --check .`,
   `uv run ruff check .`, `uv run mypy`,
-  `uv run pytest` e
-  `node --check custom_components/correios/www/correios-card.js`. Os gates
+  `uv run pytest`,
+  `node --check custom_components/correios/www/correios-card.js` e
+  `node --test tests/card/correios-card.test.mjs`. Os gates
   espelham o CI. O `scripts/lint` é um wrapper fino que apenas encadeia esses
-  cinco comandos — executá-lo ou executar os
+  seis comandos — executá-lo ou executar os
   comandos diretamente dá no mesmo; o wrapper existe para que CI, documentação e
   hábitos locais compartilhem uma única fonte da verdade.
 - Os testes ficam em `tests/`, espelhando o layout de produção, e o
