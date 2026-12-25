@@ -27,6 +27,7 @@ uv run ruff check .
 uv run mypy
 uv run pytest
 node --check custom_components/correios/www/correios-card.js
+node --test tests/card/correios-card.test.mjs
 ```
 
 - O lint executa `ruff format`, `ruff check` e `mypy` — todos configurados no `pyproject.toml`. Corrija qualquer falha e execute novamente antes de prosseguir.
@@ -62,11 +63,11 @@ A integração segue o padrão `DataUpdateCoordinator` do HA. Algumas escolhas n
 
 ### Pacotes que somem e voltam
 
-- **O site às vezes devolve a listagem vazia ou incompleta para uma sessão válida.** Por isso nenhum pacote é removido por causa de uma única resposta: `tracking/missing_packages.py` soma o tempo em que cada um falta, e só quem falta durante todo o `MISSING_PACKAGE_GRACE_PERIOD` sai. Entre duas respostas conta no máximo um intervalo de consulta, então uma queda do site não gasta a carência.
+- **O site às vezes devolve a listagem vazia ou incompleta para uma sessão válida.** Por isso a ausência numa única resposta não remove nenhum pacote: `tracking/missing_packages.py` soma o tempo em que cada um falta, e só quem falta durante todo o `MISSING_PACKAGE_GRACE_PERIOD` sai. Entre duas respostas conta no máximo um intervalo de consulta, então uma queda do site não gasta a carência.
 - O payload do coordinator é `CorreiosTrackedPackages`: `packages`, por código de rastreamento, com os pacotes em trânsito mais os entregues dentro da opção `delivered_retention_days`; e `unconfirmed_codes`, os pacotes que o Home Assistant já tinha registrados e que o site ainda não listou desde o início. Um setup não tem consulta anterior com que comparar, e sem os registrados (`registry/package_registry.py`) uma listagem vazia logo depois de reiniciar ou recarregar apagaria todos os dispositivos, com os nomes e as áreas do usuário.
 - Os `unconfirmed_codes` precisam estar no payload: com `always_update=False` o coordinator só avisa os listeners quando o payload muda, e sem eles o fim da carência não removeria nada.
-- As entidades de um pacote sem confirmação são criadas e ficam indisponíveis. As contagens da conta ficam desconhecidas, porque contar só os listados mostraria 0.
-- O `coordinator.latest_changes` guarda o que `tracking/changes.py` detectou em relação ao payload anterior e é esvaziado no começo de cada consulta, para que uma falha não repita as mudanças da anterior. Nada é anunciado na primeira atualização, nem quando um pacote sem confirmação volta.
+- As entidades de um pacote sem confirmação são criadas e ficam indisponíveis. As contagens e a próxima entrega da conta ficam desconhecidas, porque os pacotes já listados não bastam para respondê-las.
+- O `coordinator.latest_changes` guarda o que `tracking/changes.py` detectou em relação ao payload anterior e é esvaziado no começo de cada consulta, para que uma falha não repita as mudanças da anterior. Nada é anunciado na primeira atualização, nem quando um pacote sem confirmação volta. A entidade de evento grava o estado atual antes de cada anúncio, para que depois de uma queda o evento não saia direto de `unavailable`, transição que as automações ignoram.
 
 ### Dispositivos e entidades
 
@@ -78,5 +79,5 @@ A integração segue o padrão `DataUpdateCoordinator` do HA. Algumas escolhas n
 ### Card e diagnósticos
 
 - O card complementar fica em `www/correios-card.js` (web component vanilla sem build, com as traduções embutidas) e é servido em `/correios`. O `card/registration.py` o registra como **recurso de dashboard do Lovelace** com `?v=<versão da integração>-<resumo do conteúdo do card>` como cache-buster, de modo que um card editado invalida os caches do navegador mesmo sem mudança de versão — e não por `add_extra_js_url`, que disputa corrida com o frontend na inicialização; essa rota permanece apenas como fallback para recursos em modo YAML. O registro vem antes da primeira consulta, para que um site fora do ar não deixe os dashboards sem o card.
-- O card descobre os sensores de pacote por `hass.entities` (`platform == "correios"`, `translation_key == "package"`), portanto depende de esses dois valores permanecerem estáveis, e esconde os que estão indisponíveis ou desconhecidos.
+- O card descobre os sensores de pacote por `hass.entities` (`platform == "correios"`, `translation_key == "package"`), portanto depende de esses dois valores permanecerem estáveis, e esconde os que estão indisponíveis ou desconhecidos. Um sensor de contagem desconhecido indica que ainda há pacotes sem confirmação: o card mostra então que espera a lista do site, em vez de uma quantidade ou de uma lista vazia.
 - O diagnostics nunca inclui códigos de rastreamento, lugares nem detalhes em texto livre: eles identificam a encomenda de uma pessoa. O título da entry fica de fora porque é derivado do usuário.

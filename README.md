@@ -140,9 +140,13 @@ Correios, sem reiniciar nada. O dispositivo é removido quando o pacote passa
 do prazo definido em **Manter pacotes entregues por**, ou quando some do site
 dos Correios por mais de uma hora.
 
-Depois que o Home Assistant reinicia, um pacote que o site ainda não listou
-continua registrado, com o nome e a área que você deu, e os sensores dele ficam
-indisponíveis. Enquanto isso, os dois sensores de contagem ficam desconhecidos.
+Depois que o Home Assistant reinicia ou a integração é recarregada, um pacote
+que o site ainda não listou continua registrado, com o nome e a área que você
+deu, e os sensores dele ficam indisponíveis. Enquanto isso, as duas contagens e
+a **Próxima entrega** ficam desconhecidas, porque a integração não sabe se esse
+pacote ainda está a caminho. Isso termina quando o site volta a listá-lo ou, se
+ele saiu mesmo da sua conta, depois de cerca de uma hora de consultas
+respondidas, ou mais se o site ficar fora do ar nesse período.
 
 ## Eventos
 
@@ -160,7 +164,8 @@ Cada evento traz os atributos `tracking_code`, `direction`, `status`,
 `expected_delivery` do pacote. Nada é disparado na primeira consulta depois
 que o Home Assistant inicia ou a integração é recarregada, então reiniciar não
 repete avisos antigos. Mudanças que acontecem com o Home Assistant desligado
-não são anunciadas.
+não são anunciadas, nem as de um pacote que o site ainda não voltou a listar
+depois do início.
 
 Esta automação manda uma notificação a cada atualização. Troque
 `event.correios_456_789_package_update` pelo ID da entidade
@@ -211,6 +216,9 @@ com o código logo abaixo. Pacotes cujo sensor está oculto não aparecem.
 | `show_sent`      | `true` ou `false`     | `true`     | Mostra os pacotes que você enviou                                        |
 | `show_history`   | `true` ou `false`     | `true`     | Com `false`, tocar num pacote abre a janela de detalhes da entidade      |
 | `max_events`     | Número, de 1 a 50     | `10`       | Quantos eventos do histórico aparecem                                    |
+
+Enquanto o site não lista de novo todos os pacotes depois de reiniciar, o card
+avisa que está aguardando a lista, no lugar das quantidades.
 
 O card está disponível em português e em inglês.
 
