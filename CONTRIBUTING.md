@@ -16,7 +16,7 @@ com:
 ## Ambiente de desenvolvimento
 
 O projeto usa o [uv](https://docs.astral.sh/uv/) e o Node.js, este só para
-conferir a sintaxe do card.
+conferir a sintaxe do card e rodar os testes dele.
 
 ```bash
 scripts/setup      # instala as dependências no .venv
@@ -38,6 +38,7 @@ uv run ruff check . --fix                                     # lint
 uv run mypy                                                   # tipos
 uv run pytest                                                 # testes, a cobertura precisa ficar em 90 % ou mais
 node --check custom_components/correios/www/correios-card.js  # sintaxe do card
+node --test tests/card/correios-card.test.mjs                 # testes do card
 ```
 
 Leia o [CODE_STYLE.md](CODE_STYLE.md) antes de adicionar ou reestruturar

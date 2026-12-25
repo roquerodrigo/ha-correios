@@ -9,3 +9,4 @@ uv run ruff check .
 uv run mypy
 uv run pytest
 node --check custom_components/correios/www/correios-card.js
+node --test tests/card/correios-card.test.mjs

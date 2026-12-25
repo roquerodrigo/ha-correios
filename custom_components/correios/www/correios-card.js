@@ -2,6 +2,7 @@ const CARD_TYPE = "correios-card";
 const EDITOR_TYPE = "correios-card-editor";
 const INTEGRATION_PLATFORM = "correios";
 const PACKAGE_TRANSLATION_KEY = "package";
+const COUNT_TRANSLATION_KEYS = ["packages_in_transit", "sent_packages_in_transit"];
 const UNAVAILABLE_STATES = ["unavailable", "unknown"];
 
 const TRANSLATIONS = {
@@ -10,6 +11,7 @@ const TRANSLATIONS = {
     "card.in_transit": "in transit",
     "card.delivered": "delivered",
     "card.empty": "No packages being tracked.",
+    "card.unconfirmed": "Waiting for the list from the Correios website",
     "card.expected": "Expected",
     "card.delayed": "Delayed",
     "card.sent": "Sent by you",
@@ -27,6 +29,7 @@ const TRANSLATIONS = {
     "card.in_transit": "em trânsito",
     "card.delivered": "entregues",
     "card.empty": "Nenhum pacote sendo acompanhado.",
+    "card.unconfirmed": "Aguardando a lista do site dos Correios",
     "card.expected": "Previsão",
     "card.delayed": "Atrasado",
     "card.sent": "Enviado por você",
@@ -220,15 +223,28 @@ class CorreiosCard extends HTMLElement {
       );
   }
 
+  // As contagens ficam desconhecidas até o site listar todos os pacotes registrados.
+  _isUnconfirmed() {
+    const hass = this._hass;
+    return Object.values(hass.entities ?? {}).some(
+      (entry) =>
+        entry.platform === INTEGRATION_PLATFORM &&
+        COUNT_TRANSLATION_KEYS.includes(entry.translation_key) &&
+        hass.states[entry.entity_id]?.state === "unknown",
+    );
+  }
+
   _render() {
     if (!this._hass) return;
     const packages = this._packages();
+    const unconfirmed = this._isUnconfirmed();
     const language = resolveLanguage(this._hass);
     const signature = JSON.stringify([
       this._config,
       language,
       localeSignature(this._hass),
       [...this._expanded],
+      unconfirmed,
       packages.map((parcel) => [
         parcel.entityId,
         parcel.customName,
@@ -247,10 +263,17 @@ class CorreiosCard extends HTMLElement {
 
     const inTransit = packages.filter((parcel) => !parcel.delivered).length;
     const delivered = packages.length - inTransit;
-    const summary = [`${inTransit} ${localize(this._hass, "card.in_transit")}`];
+    const counts = [`${inTransit} ${localize(this._hass, "card.in_transit")}`];
     if (this._config.show_delivered && delivered > 0) {
-      summary.push(`${delivered} ${localize(this._hass, "card.delivered")}`);
+      counts.push(`${delivered} ${localize(this._hass, "card.delivered")}`);
     }
+
+    const summary = unconfirmed
+      ? localize(this._hass, "card.unconfirmed")
+      : counts.join(" · ");
+    const empty = unconfirmed
+      ? ""
+      : `<div class="empty">${escapeHtml(localize(this._hass, "card.empty"))}</div>`;
 
     this.shadowRoot.innerHTML = `
       <style>${CorreiosCard.styles}</style>
@@ -259,12 +282,12 @@ class CorreiosCard extends HTMLElement {
           <ha-tile-icon icon="mdi:package-variant"></ha-tile-icon>
           <ha-tile-info
             primary="${escapeHtml(this._config.title ?? localize(this._hass, "card.title"))}"
-            secondary="${escapeHtml(summary.join(" · "))}"
+            secondary="${escapeHtml(summary)}"
           ></ha-tile-info>
         </div>
         ${
           packages.length === 0
-            ? `<div class="empty">${escapeHtml(localize(this._hass, "card.empty"))}</div>`
+            ? empty
             : `<div class="packages">${packages.map((parcel) => this._renderPackage(parcel)).join("")}</div>`
         }
       </ha-card>`;
