@@ -15,7 +15,7 @@ from custom_components.correios.api import (
 from custom_components.correios.const import FAILURE_GRACE_PERIOD
 from custom_components.correios.coordinators import CorreiosPackagesCoordinator
 
-from ..conftest import ACCOUNT, DELIVERED_CODE, IN_TRANSIT_CODE, TRACKED_CODES
+from ..conftest import ACCOUNT, DELIVERED_CODE, TRACKED_CODES
 
 EVENT = f"event.{ACCOUNT}_package_update"
 IN_TRANSIT = f"sensor.{ACCOUNT}_packages_in_transit"
@@ -43,20 +43,7 @@ async def test_the_entry_polls_on_its_interval(
 
 
 @pytest.fixture
-def move(loaded_entry, get_packages, packages):
-    """Faz o site informar um status novo do pacote em trânsito."""
-
-    def _move(status: str) -> None:
-        get_packages.side_effect = None
-        get_packages.return_value = packages | {
-            IN_TRANSIT_CODE: replace(packages[IN_TRANSIT_CODE], status=status)
-        }
-
-    return _move
-
-
-@pytest.fixture
-def fail(get_packages):
+def fail(loaded_entry, get_packages):
     """Faz as consultas falharem até o site voltar a responder."""
 
     def _fail(failure: Exception) -> None:

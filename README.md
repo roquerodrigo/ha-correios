@@ -173,6 +173,9 @@ automation:
       - trigger: state
         entity_id: event.correios_456_789_package_update
         not_from: unavailable
+        not_to:
+          - unavailable
+          - unknown
     actions:
       - action: notify.notify
         data:
