@@ -140,6 +140,10 @@ Correios, sem reiniciar nada. O dispositivo é removido quando o pacote passa
 do prazo definido em **Manter pacotes entregues por**, ou quando some do site
 dos Correios por mais de uma hora.
 
+Depois que o Home Assistant reinicia, um pacote que o site ainda não listou
+continua registrado, com o nome e a área que você deu, e os sensores dele ficam
+indisponíveis. Enquanto isso, os dois sensores de contagem ficam desconhecidos.
+
 ## Eventos
 
 A entidade **Atualização de pacote** dispara um evento por pacote a cada
@@ -222,7 +226,8 @@ O site dos Correios tem quedas curtas e frequentes. Se uma consulta falha, as
 entidades mantêm os últimos dados por até uma hora antes de ficarem
 indisponíveis. Do mesmo jeito, um pacote que some da lista por menos de uma
 hora continua no Home Assistant, e a volta dele não é anunciada como pacote
-novo.
+novo. Isso também vale logo depois de reiniciar, e o tempo em que o site ficou
+fora do ar não conta para essa hora.
 
 Status, detalhes e locais aparecem exatamente como os Correios os escrevem.
 
@@ -247,7 +252,8 @@ sozinhos depois do prazo definido nas opções.
 
 **Outro problema.** Baixe os diagnósticos no menu da integração e anexe-os a
 uma [issue](https://github.com/roquerodrigo/ha-correios/issues). O arquivo não
-traz o usuário, a senha nem os códigos de rastreamento.
+traz o usuário, a senha, os códigos de rastreamento nem os lugares por onde os
+pacotes passaram.
 
 ## Limitações conhecidas
 
