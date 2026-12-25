@@ -1,49 +1,69 @@
-from custom_components.correios.diagnostics import (
-    async_get_config_entry_diagnostics,
-)
-from custom_components.correios.models import CorreiosTrackedPackages
+import json
+from dataclasses import replace
+
+from custom_components.correios.api import CorreiosApiClientCommunicationError
+from custom_components.correios.diagnostics import async_get_config_entry_diagnostics
+
+from .conftest import CREDENTIALS, IN_TRANSIT_CODE, TITLE, TRACKED_CODES
 
 
-async def test_diagnostics_redacts_username(hass, loaded_entry):
-    diag = await async_get_config_entry_diagnostics(hass, loaded_entry)
-    assert diag["entry"]["data"]["username"] == "**REDACTED**"
+async def test_diagnostics_describe_the_packages(hass, loaded_entry, packages):
+    diagnostics = await async_get_config_entry_diagnostics(hass, loaded_entry)
+    assert diagnostics["entry"]["domain"] == "correios"
+    assert diagnostics["entry"]["version"] == 1
+    assert diagnostics["unconfirmed_packages"] == 0
+    assert len(diagnostics["packages"]) == len(TRACKED_CODES)
+    assert diagnostics["packages"][0] == {
+        "direction": "received",
+        "delivered": False,
+        "delayed": False,
+        "status": "Objeto em transferência - por favor aguarde",
+        "category": "PACKET STANDARD IMPORTAÇÃO",
+        "expected_delivery": "2026-09-25",
+        "last_event_at": packages[IN_TRANSIT_CODE].last_event_at.isoformat(),
+        "event_count": 2,
+    }
 
 
-async def test_diagnostics_redacts_password(hass, loaded_entry):
-    diag = await async_get_config_entry_diagnostics(hass, loaded_entry)
-    assert diag["entry"]["data"]["password"] == "**REDACTED**"
+async def test_diagnostics_hold_nothing_that_identifies_a_person_or_a_parcel(
+    hass, loaded_entry, packages, get_packages, poll
+):
+    get_packages.return_value = {
+        code: replace(package, status_detail="Endereço: Rua Exemplo, 1")
+        for code, package in packages.items()
+    }
+    await poll()
+    diagnostics = await async_get_config_entry_diagnostics(hass, loaded_entry)
+    dump = json.dumps(diagnostics, ensure_ascii=False)
+    package = packages[IN_TRANSIT_CODE]
+    identifiers = {
+        *CREDENTIALS.values(),
+        *TRACKED_CODES,
+        TITLE,
+        "Rua Exemplo",
+        "Valinhos",
+        "Sao Paulo",
+        package.unit,
+        package.destination_unit,
+    }
+    assert not [value for value in identifiers if value.lower() in dump.lower()]
 
 
-async def test_diagnostics_includes_entry_metadata(hass, loaded_entry):
-    diag = await async_get_config_entry_diagnostics(hass, loaded_entry)
-    assert diag["entry"]["domain"] == "correios"
-    assert diag["entry"]["version"] == 1
-    assert diag["entry"]["title"] == "**REDACTED**"
+async def test_diagnostics_count_the_packages_the_website_has_not_listed(
+    hass, loaded_entry, get_packages
+):
+    get_packages.return_value = {}
+    await hass.config_entries.async_reload(loaded_entry.entry_id)
+    diagnostics = await async_get_config_entry_diagnostics(hass, loaded_entry)
+    assert diagnostics["packages"] == []
+    assert diagnostics["unconfirmed_packages"] == len(TRACKED_CODES)
 
 
-async def test_diagnostics_lists_packages_without_tracking_codes(hass, loaded_entry):
-    diag = await async_get_config_entry_diagnostics(hass, loaded_entry)
-    assert len(diag["packages"]) == 4
-    assert all("tracking_code" not in package for package in diag["packages"])
-    first = diag["packages"][0]
-    assert first["direction"] == "received"
-    assert first["expected_delivery"] == "2026-09-25"
-    assert first["event_count"] == 2
-    assert "BR" not in str(diag)
-
-
-async def test_diagnostics_handles_missing_dates(hass, loaded_entry, packages):
-    from dataclasses import replace
-
-    code, package = next(iter(packages.items()))
-    loaded_entry.runtime_data.coordinator.data = CorreiosTrackedPackages(
-        {code: replace(package, expected_delivery=None, last_event_at=None)}
-    )
-    diag = await async_get_config_entry_diagnostics(hass, loaded_entry)
-    assert diag["packages"][0]["expected_delivery"] is None
-    assert diag["packages"][0]["last_event_at"] is None
-
-
-async def test_diagnostics_options_redacted_when_present(hass, loaded_entry):
-    diag = await async_get_config_entry_diagnostics(hass, loaded_entry)
-    assert isinstance(diag["entry"]["options"], dict)
+async def test_diagnostics_of_an_entry_that_failed_to_load(
+    hass, config_entry, get_packages
+):
+    get_packages.side_effect = CorreiosApiClientCommunicationError("offline")
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    diagnostics = await async_get_config_entry_diagnostics(hass, config_entry)
+    assert diagnostics["packages"] is None
+    assert diagnostics["unconfirmed_packages"] is None

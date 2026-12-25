@@ -1,16 +1,15 @@
-"""Seção tipada da entry no dump de diagnostics."""
+"""Seção da entry no arquivo de diagnóstico."""
 
 from typing import TYPE_CHECKING, TypedDict
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from ..json_types import JsonObject
 
 
 class CorreiosDiagnosticsEntry(TypedDict):
-    """Seção da entry no dump de diagnostics."""
+    """Seção da entry no arquivo de diagnóstico."""
 
-    title: str
     version: int
     domain: str
-    data: Mapping[str, str]
-    options: Mapping[str, str | int]
+    data: JsonObject
+    options: JsonObject
