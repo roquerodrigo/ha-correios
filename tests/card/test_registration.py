@@ -1,17 +1,21 @@
 import json
+from http import HTTPStatus
 from pathlib import Path
 
 import pytest
 from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL, UrlManager
 from homeassistant.components.lovelace import LOVELACE_DATA
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.correios.api import CorreiosApiClientCommunicationError
 from custom_components.correios.card import CorreiosCardRegistration, registration
 
 CARD_URL = "/correios/correios-card.js"
 OTHER_CARD_URL = "/hacsfiles/other-card/other-card.js"
 SIMILAR_URL = "/correios/correios-card.json"
+OTHER_CREDENTIALS = {"username": "jane.doe", "password": "test-password"}
 MANIFEST = Path(registration.__file__).parent.parent / "manifest.json"
 
 
@@ -129,6 +133,31 @@ async def test_yaml_resources_fall_back_to_a_single_extra_module(
     assert await hass.config_entries.async_remove(loaded_entry.entry_id)
 
 
+async def test_the_card_is_served_while_the_website_is_offline(
+    hass, hass_client_no_auth, resources, config_entry, get_packages
+):
+    get_packages.side_effect = CorreiosApiClientCommunicationError("offline")
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    assert config_entry.state is ConfigEntryState.SETUP_RETRY
+    [url] = _urls(resources)
+    client = await hass_client_no_auth()
+    assert (await client.get(url)).status == HTTPStatus.OK
+
+
+async def test_two_accounts_that_start_together_share_the_card(
+    hass, config_entry, get_packages
+):
+    """A coleção de recursos ainda não foi lida do disco."""
+    MockConfigEntry(
+        domain="correios", data=OTHER_CREDENTIALS, unique_id="jane_doe"
+    ).add_to_hass(hass)
+    assert await async_setup_component(hass, "correios", {})
+    await hass.async_block_till_done()
+    entries = hass.config_entries.async_entries("correios")
+    assert [entry.state for entry in entries] == [ConfigEntryState.LOADED] * 2
+    assert len(_urls(hass.data[LOVELACE_DATA].resources)) == 1
+
+
 async def test_removing_the_card_without_lovelace_does_nothing(hass):
     await CorreiosCardRegistration(hass).async_remove()
     assert LOVELACE_DATA not in hass.data
@@ -137,7 +166,9 @@ async def test_removing_the_card_without_lovelace_does_nothing(hass):
 async def test_the_card_stays_while_another_account_remains(
     hass, resources, loaded_entry
 ):
-    other = MockConfigEntry(domain="correios", data={}, unique_id="jane_doe")
+    other = MockConfigEntry(
+        domain="correios", data=OTHER_CREDENTIALS, unique_id="jane_doe"
+    )
     other.add_to_hass(hass)
     await hass.config_entries.async_remove(loaded_entry.entry_id)
     assert len(_urls(resources)) == 1
