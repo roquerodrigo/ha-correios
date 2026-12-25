@@ -63,7 +63,6 @@ async def async_setup_entry(
         account_device_id=CorreiosAccountDevice(entry).register(hass),
     )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    entry.async_on_unload(entry.add_update_listener(async_reload_entry))
     return True
 
 
@@ -83,14 +82,6 @@ async def async_remove_entry(
     if hass.config_entries.async_entries(DOMAIN):
         return
     await CorreiosCardRegistration(hass).async_remove()
-
-
-async def async_reload_entry(
-    hass: HomeAssistant,
-    entry: CorreiosConfigEntry,
-) -> None:
-    """Recarrega a config entry."""
-    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_remove_config_entry_device(
