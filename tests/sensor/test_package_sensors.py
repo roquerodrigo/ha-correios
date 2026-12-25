@@ -28,6 +28,11 @@ async def test_status_and_attributes(hass, loaded_entry):
     assert first["destination"] is None
 
 
+async def test_the_history_is_not_recorded(hass, loaded_entry):
+    state = hass.states.get(_sensor(IN_TRANSIT_CODE))
+    assert "events" in state.state_info["unrecorded_attributes"]
+
+
 async def test_a_long_status_fits_in_the_state(
     hass, loaded_entry, get_packages, packages, poll
 ):

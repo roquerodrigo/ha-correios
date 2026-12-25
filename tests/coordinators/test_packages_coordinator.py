@@ -12,11 +12,11 @@ from custom_components.correios.api import (
     CorreiosApiClientAuthenticationError,
     CorreiosApiClientCommunicationError,
 )
-from custom_components.correios.const import FAILURE_GRACE_PERIOD
 from custom_components.correios.coordinators import CorreiosPackagesCoordinator
 
 from ..conftest import ACCOUNT, DELIVERED_CODE, TRACKED_CODES
 
+FAILURE_GRACE_PERIOD = timedelta(hours=1)
 EVENT = f"event.{ACCOUNT}_package_update"
 IN_TRANSIT = f"sensor.{ACCOUNT}_packages_in_transit"
 OFFLINE = CorreiosApiClientCommunicationError("offline")

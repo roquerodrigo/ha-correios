@@ -3,6 +3,8 @@ from datetime import timedelta
 import pytest
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.correios import async_remove_config_entry_device
 from custom_components.correios.api import (
@@ -20,6 +22,24 @@ async def test_unload_and_reload(hass, loaded_entry):
     assert loaded_entry.state is ConfigEntryState.NOT_LOADED
     assert await hass.config_entries.async_setup(loaded_entry.entry_id)
     assert loaded_entry.state is ConfigEntryState.LOADED
+
+
+async def test_each_account_has_its_own_cookies(hass, loaded_entry):
+    other = MockConfigEntry(
+        domain=DOMAIN,
+        data={"username": "jane.doe", "password": "test-password"},
+        unique_id="jane_doe",
+    )
+    other.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(other.entry_id)
+    sessions = [
+        async_get_clientsession(hass),
+        *(
+            entry.runtime_data.coordinator._client._session
+            for entry in (loaded_entry, other)
+        ),
+    ]
+    assert len({id(session.cookie_jar) for session in sessions}) == len(sessions)
 
 
 async def test_setup_retries_when_the_website_is_unreachable(

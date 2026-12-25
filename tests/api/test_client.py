@@ -2,7 +2,7 @@ import asyncio
 import json
 import traceback
 from contextlib import asynccontextmanager
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import aiohttp
 import pytest
@@ -347,6 +347,12 @@ async def test_an_answer_redirected_to_the_login_quotes_no_session():
     session = FakeSession(_response("<html/>", url=login_page))
     with pytest.raises(CorreiosApiClientError, match="/login: the answer is not JSON"):
         await _client(session).async_get_packages()
+
+
+async def test_a_request_waits_a_minute_for_an_answer():
+    with patch.object(asyncio, "timeout", wraps=asyncio.timeout) as timeout:
+        await _client(FakeSession(_response("{}"))).async_get_packages()
+    timeout.assert_called_once_with(60)
 
 
 async def test_a_request_that_is_never_answered(monkeypatch):
