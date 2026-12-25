@@ -3,7 +3,6 @@
 import asyncio
 import json
 import re
-import socket
 from collections.abc import Mapping
 from http import HTTPStatus
 from typing import TYPE_CHECKING, TypeGuard
@@ -40,7 +39,6 @@ USER_AGENT = (
 )
 
 _TRACKING_HOST = URL(TRACKING_BASE_URL).host
-_URL_QUERY_STRING = re.compile(r"\?\S*")
 _LOGIN_EXECUTION_TOKEN = re.compile(r'name="execution"\s+value="([^"]+)"')
 _LOGIN_CAPTCHA_ENABLED = re.compile(r'id="recaptchaEnabled"\s+value="true"')
 _LISTING_TYPES: dict[CorreiosPackageDirection, str] = {
@@ -48,18 +46,6 @@ _LISTING_TYPES: dict[CorreiosPackageDirection, str] = {
     CorreiosPackageDirection.SENT: "R",
 }
 _LISTING_EXPIRED_CODE = "SNAPSHOT_EXPIRADO"
-
-
-def _sanitized_error_text(exception: BaseException) -> str:
-    """
-    Remove as query strings de URL do texto de erro antes que ele chegue ao log.
-
-    O login único entrega a sessão por meio de um ticket de uso único na query
-    string, e as bibliotecas de cliente HTTP citam a URL da requisição nas
-    mensagens de exceção, que o Home Assistant grava no log a cada atualização
-    que falha.
-    """
-    return _URL_QUERY_STRING.sub("?<redacted>", str(exception))
 
 
 class CorreiosApiClient:
@@ -175,7 +161,7 @@ class CorreiosApiClient:
             accepted_statuses=frozenset({HTTPStatus.UNAUTHORIZED}),
         )
         if landing_page.status == HTTPStatus.UNAUTHORIZED:
-            msg = "Invalid credentials"
+            msg = "Failed to log in: credentials rejected"
             raise CorreiosApiClientAuthenticationError(msg)
         if landing_page.url.host != _TRACKING_HOST:
             msg = "Failed to log in: the website did not hand the session over"
@@ -189,7 +175,13 @@ class CorreiosApiClient:
         form: Mapping[str, str] | None = None,
         accepted_statuses: frozenset[int] = frozenset(),
     ) -> CorreiosHttpResponse:
-        """Executa uma requisição HTTP, seguindo redirecionamentos, e lê o corpo."""
+        """
+        Executa uma requisição, seguindo os redirecionamentos, e lê o corpo.
+
+        Os erros são levantados com ``from None``: o login entrega a sessão num
+        ticket na query string, e o aiohttp cita a URL nas mensagens dele.
+        """
+        resource = _resource(URL(url))
         try:
             async with (
                 asyncio.timeout(REQUEST_TIMEOUT_SECONDS),
@@ -201,21 +193,33 @@ class CorreiosApiClient:
                     headers={"User-Agent": USER_AGENT, "Referer": TRACKING_PAGE_URL},
                 ) as response,
             ):
-                if response.status not in accepted_statuses:
-                    response.raise_for_status()
+                if (
+                    response.status >= HTTPStatus.BAD_REQUEST
+                    and response.status not in accepted_statuses
+                ):
+                    msg = f"Failed to fetch {resource}: HTTP {response.status}"
+                    raise CorreiosApiClientCommunicationError(msg)
                 return CorreiosHttpResponse(
                     status=response.status,
                     url=response.url,
                     body=await response.text(),
                 )
-        except TimeoutError as exception:
-            detail = _sanitized_error_text(exception)
-            msg = f"Timeout error fetching information - {detail}"
-            raise CorreiosApiClientCommunicationError(msg) from exception
-        except (aiohttp.ClientError, socket.gaierror) as exception:
-            detail = _sanitized_error_text(exception)
-            msg = f"Error fetching information - {detail}"
-            raise CorreiosApiClientCommunicationError(msg) from exception
+        except TimeoutError:
+            msg = (
+                f"Failed to fetch {resource}: no answer in {REQUEST_TIMEOUT_SECONDS} s"
+            )
+            raise CorreiosApiClientCommunicationError(msg) from None
+        except aiohttp.ClientError as exception:
+            msg = f"Failed to fetch {resource}: {type(exception).__name__}"
+            raise CorreiosApiClientCommunicationError(msg) from None
+        except ValueError:
+            msg = f"Failed to fetch {resource}: the answer is not text"
+            raise CorreiosApiClientError(msg) from None
+
+
+def _resource(url: URL) -> str:
+    """Retorna o caminho sem o id de sessão que o login põe depois de um ``;``."""
+    return url.path.partition(";")[0]
 
 
 def _is_listing(payload: JsonValue) -> TypeGuard[JsonObject]:
@@ -224,14 +228,15 @@ def _is_listing(payload: JsonValue) -> TypeGuard[JsonObject]:
 
 def _raise_for_error(payload: JsonObject) -> None:
     if payload.get("erro") is True:
-        msg = f"Failed to list packages: {payload.get('mensagem')}"
+        reason = payload.get("mensagem") or "the website gave no reason"
+        msg = f"Failed to list packages: {reason}"
         raise CorreiosApiClientError(msg)
 
 
 def _decode_json(response: CorreiosHttpResponse) -> JsonValue:
     try:
         decoded: JsonValue = json.loads(response.body)
-    except ValueError as exception:
-        msg = "Failed to process the API response: the body is not JSON"
-        raise CorreiosApiClientError(msg) from exception
+    except ValueError:
+        msg = f"Failed to fetch {_resource(response.url)}: the answer is not JSON"
+        raise CorreiosApiClientError(msg) from None
     return decoded
