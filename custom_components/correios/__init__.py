@@ -29,6 +29,9 @@ async def async_setup_entry(
     entry: CorreiosConfigEntry,
 ) -> bool:
     """Configura os Correios a partir de uma config entry."""
+    integration = async_get_loaded_integration(hass, entry.domain)
+    await CorreiosCardRegistration(hass).async_register(str(integration.version))
+
     config = cast("CorreiosConfigData", entry.data)
     coordinator = CorreiosPackagesCoordinator(
         hass=hass,
@@ -41,9 +44,6 @@ async def async_setup_entry(
         registered_codes=CorreiosPackageRegistry(hass, entry).tracking_codes,
     )
     await coordinator.async_config_entry_first_refresh()
-
-    integration = async_get_loaded_integration(hass, entry.domain)
-    await CorreiosCardRegistration(hass).async_register(str(integration.version))
 
     entry.runtime_data = CorreiosData(
         coordinator=coordinator,
