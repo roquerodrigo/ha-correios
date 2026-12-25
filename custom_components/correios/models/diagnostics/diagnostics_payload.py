@@ -1,4 +1,4 @@
-"""Estrutura tipada do retorno de async_get_config_entry_diagnostics."""
+"""Conteúdo do arquivo de diagnóstico."""
 
 from typing import TYPE_CHECKING, TypedDict
 
@@ -8,7 +8,8 @@ if TYPE_CHECKING:
 
 
 class CorreiosDiagnosticsPayload(TypedDict):
-    """Estrutura do retorno de async_get_config_entry_diagnostics."""
+    """Conteúdo do arquivo de diagnóstico; sem pacotes quando a entry não carregou."""
 
     entry: CorreiosDiagnosticsEntry
-    packages: list[CorreiosDiagnosticsPackage]
+    packages: list[CorreiosDiagnosticsPackage] | None
+    unconfirmed_packages: int | None

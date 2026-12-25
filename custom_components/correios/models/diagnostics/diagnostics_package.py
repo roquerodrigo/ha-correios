@@ -1,16 +1,15 @@
-"""Seção tipada de pacote no dump de diagnostics."""
+"""Um pacote no arquivo de diagnóstico."""
 
 from typing import TypedDict
 
 
 class CorreiosDiagnosticsPackage(TypedDict):
-    """Um pacote como exposto no diagnostics, sem os campos que o identificam."""
+    """Um pacote no arquivo de diagnóstico, sem o que identifica a encomenda."""
 
     direction: str
     delivered: bool
     delayed: bool
     status: str
-    location: str | None
     category: str | None
     expected_delivery: str | None
     last_event_at: str | None
