@@ -1,3 +1,4 @@
+import logging
 from dataclasses import replace
 from datetime import timedelta
 
@@ -93,6 +94,27 @@ async def test_a_short_outage_keeps_the_last_packages(
     await poll()
     await poll(FAILURE_GRACE_PERIOD - timedelta(seconds=1))
     assert hass.states.get(IN_TRANSIT).state == "2"
+
+
+async def test_only_the_end_of_the_grace_period_reaches_the_log(
+    hass, loaded_entry, get_packages, poll, caplog
+):
+    def _warnings() -> list[str]:
+        return [
+            record.getMessage()
+            for record in caplog.records
+            if record.name == "custom_components.correios"
+            and record.levelno >= logging.WARNING
+        ]
+
+    get_packages.side_effect = OFFLINE
+    await poll()
+    await poll()
+    assert _warnings() == []
+    await poll(FAILURE_GRACE_PERIOD)
+    await poll()
+    [message] = _warnings()
+    assert "Correios website: offline" in message
 
 
 async def test_a_long_outage_ends_on_the_next_successful_poll(

@@ -83,7 +83,10 @@ class CorreiosPackagesCoordinator(DataUpdateCoordinator["CorreiosTrackedPackages
         try:
             listed = await self._client.async_get_packages()
         except CorreiosApiClientAuthenticationError as exception:
-            raise ConfigEntryAuthFailed(exception) from exception
+            raise ConfigEntryAuthFailed(
+                translation_domain=DOMAIN,
+                translation_key="invalid_auth",
+            ) from exception
         except CorreiosApiClientError as exception:
             return self._handle_failure(exception)
 
@@ -162,10 +165,11 @@ class CorreiosPackagesCoordinator(DataUpdateCoordinator["CorreiosTrackedPackages
             last_known_data is not None
             and now - self._first_failure_at < FAILURE_GRACE_PERIOD
         ):
-            LOGGER.warning(
-                "Failed to fetch packages; serving the last known values: %s",
-                exception,
-            )
+            LOGGER.debug("Serving the last known packages: %s", exception)
             return last_known_data
 
-        raise UpdateFailed(exception) from exception
+        raise UpdateFailed(
+            translation_domain=DOMAIN,
+            translation_key="update_failed",
+            translation_placeholders={"error": str(exception)},
+        ) from exception
