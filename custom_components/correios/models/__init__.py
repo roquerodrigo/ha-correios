@@ -14,6 +14,7 @@ from .package import (
     CorreiosPackageDirection,
     CorreiosPackageEvent,
     CorreiosPackages,
+    CorreiosTrackedPackages,
 )
 from .runtime_data import CorreiosConfigEntry, CorreiosData
 
@@ -31,6 +32,7 @@ __all__ = [
     "CorreiosPackageDirection",
     "CorreiosPackageEvent",
     "CorreiosPackages",
+    "CorreiosTrackedPackages",
     "JsonObject",
     "JsonPrimitive",
     "JsonValue",

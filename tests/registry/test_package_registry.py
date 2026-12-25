@@ -29,6 +29,11 @@ def _package_codes(hass, entry) -> set[str]:
     return {code for child in children for _, code in child.identifiers}
 
 
+async def test_every_registered_package_is_known(hass, loaded_entry, legacy_sensor):
+    registry = CorreiosPackageRegistry(hass, loaded_entry)
+    assert registry.tracking_codes == TRACKED_CODES | {LEGACY_CODE}
+
+
 async def test_only_the_tracked_packages_stay(hass, loaded_entry, legacy_sensor):
     entities = er.async_get(hass)
     before = len(er.async_entries_for_config_entry(entities, loaded_entry.entry_id))

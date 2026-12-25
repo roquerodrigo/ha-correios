@@ -47,7 +47,7 @@ async def async_setup_entry(
 
     @callback
     def _async_sync_package_sensors() -> None:
-        tracked = set(coordinator.data)
+        tracked = coordinator.data.tracking_codes
 
         new_tracking_codes = tracked - followed_tracking_codes
         followed_tracking_codes.update(new_tracking_codes)

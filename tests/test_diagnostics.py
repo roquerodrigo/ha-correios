@@ -1,6 +1,7 @@
 from custom_components.correios.diagnostics import (
     async_get_config_entry_diagnostics,
 )
+from custom_components.correios.models import CorreiosTrackedPackages
 
 
 async def test_diagnostics_redacts_username(hass, loaded_entry):
@@ -35,9 +36,9 @@ async def test_diagnostics_handles_missing_dates(hass, loaded_entry, packages):
     from dataclasses import replace
 
     code, package = next(iter(packages.items()))
-    loaded_entry.runtime_data.coordinator.data = {
-        code: replace(package, expected_delivery=None, last_event_at=None)
-    }
+    loaded_entry.runtime_data.coordinator.data = CorreiosTrackedPackages(
+        {code: replace(package, expected_delivery=None, last_event_at=None)}
+    )
     diag = await async_get_config_entry_diagnostics(hass, loaded_entry)
     assert diag["packages"][0]["expected_delivery"] is None
     assert diag["packages"][0]["last_event_at"] is None

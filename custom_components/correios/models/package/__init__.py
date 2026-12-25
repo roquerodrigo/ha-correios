@@ -5,8 +5,7 @@ from .change_type import CorreiosPackageChangeType
 from .direction import CorreiosPackageDirection
 from .event import CorreiosPackageEvent
 from .package import CorreiosPackage
-
-type CorreiosPackages = dict[str, CorreiosPackage]
+from .tracked_packages import CorreiosPackages, CorreiosTrackedPackages
 
 __all__ = [
     "CorreiosPackage",
@@ -15,4 +14,5 @@ __all__ = [
     "CorreiosPackageDirection",
     "CorreiosPackageEvent",
     "CorreiosPackages",
+    "CorreiosTrackedPackages",
 ]
