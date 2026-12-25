@@ -79,6 +79,7 @@ class CorreiosPackagesCoordinator(DataUpdateCoordinator["CorreiosTrackedPackages
 
     async def _async_update_data(self) -> CorreiosTrackedPackages:
         """Busca os pacotes, tolerando quedas mais curtas que o período de carência."""
+        self.latest_changes = ()
         try:
             listed = await self._client.async_get_packages()
         except CorreiosApiClientAuthenticationError as exception:
@@ -165,7 +166,6 @@ class CorreiosPackagesCoordinator(DataUpdateCoordinator["CorreiosTrackedPackages
                 "Failed to fetch packages; serving the last known values: %s",
                 exception,
             )
-            self.latest_changes = ()
             return last_known_data
 
         raise UpdateFailed(exception) from exception
