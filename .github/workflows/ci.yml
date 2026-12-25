@@ -30,6 +30,9 @@ jobs:
       - name: Check the card parses
         run: node --check custom_components/correios/www/correios-card.js
 
+      - name: Test the card
+        run: node --test tests/card/correios-card.test.mjs
+
   tests:
     needs: lint
     uses: roquerodrigo/workflows/.github/workflows/python-test.yml@main
