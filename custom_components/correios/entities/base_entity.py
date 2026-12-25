@@ -7,10 +7,11 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from ..const import ATTRIBUTION
 from ..coordinators import CorreiosPackagesCoordinator
 from ..devices import CorreiosAccountDevice
-from ..models import CorreiosTrackedPackages
 
 if TYPE_CHECKING:
     from homeassistant.helpers.device_registry import ChildDeviceInfo, DeviceInfo
+
+    from ..models import CorreiosTrackedPackages
 
 
 class CorreiosEntity(CoordinatorEntity[CorreiosPackagesCoordinator]):
@@ -26,6 +27,5 @@ class CorreiosEntity(CoordinatorEntity[CorreiosPackagesCoordinator]):
 
     @property
     def tracked(self) -> CorreiosTrackedPackages:
-        """Retorna os pacotes acompanhados, nenhum antes da primeira atualização."""
-        tracked: CorreiosTrackedPackages | None = self.coordinator.data
-        return CorreiosTrackedPackages(packages={}) if tracked is None else tracked
+        """Retorna os pacotes que a última consulta deixou acompanhados."""
+        return self.coordinator.data

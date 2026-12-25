@@ -36,7 +36,14 @@ class CorreiosNextDeliverySensor(CorreiosEntity, SensorEntity):
 
     @property
     def next_package(self) -> CorreiosPackage | None:
-        """Retorna o pacote previsto para chegar primeiro, se algum tiver data."""
+        """
+        Retorna o pacote previsto para chegar primeiro, se algum tiver data.
+
+        Enquanto houver pacotes sem confirmação do site não há resposta: um deles
+        pode chegar antes dos que já foram listados.
+        """
+        if self.tracked.unconfirmed_codes:
+            return None
         expected = [
             package
             for package in self.tracked.packages.values()

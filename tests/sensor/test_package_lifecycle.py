@@ -11,17 +11,20 @@ from homeassistant.helpers import entity_registry as er
 
 from custom_components.correios.api import CorreiosApiClientCommunicationError
 from custom_components.correios.const import DOMAIN
+from custom_components.correios.models import CorreiosTrackedPackages
 
 from ..conftest import (
     ACCOUNT,
     DELIVERED_CODE,
     IN_TRANSIT_CODE,
     LONG_DELIVERED_CODE,
+    SECOND_IN_TRANSIT_CODE,
     TRACKED_CODES,
 )
 
 EVENT = f"event.{ACCOUNT}_package_update"
 IN_TRANSIT = f"sensor.{ACCOUNT}_packages_in_transit"
+NEXT_DELIVERY = f"sensor.{ACCOUNT}_next_delivery"
 RENAMED = f"sensor.{ACCOUNT}_package_{IN_TRANSIT_CODE.lower()}"
 
 
@@ -91,9 +94,24 @@ async def test_an_empty_listing_after_a_restart_removes_nothing(
 async def test_a_partial_listing_after_a_restart_removes_nothing(
     hass, removed_devices, restart, packages
 ):
-    await restart({DELIVERED_CODE: packages[DELIVERED_CODE]})
+    await restart({IN_TRANSIT_CODE: packages[IN_TRANSIT_CODE]})
     assert removed_devices == []
     assert _package_codes(hass) == TRACKED_CODES
+    assert hass.states.get(RENAMED).state == packages[IN_TRANSIT_CODE].status
+
+
+async def test_the_next_delivery_waits_for_the_missing_packages(
+    hass, restart, packages, get_packages, poll
+):
+    """O pacote ausente é o que chega antes."""
+    await restart({IN_TRANSIT_CODE: packages[IN_TRANSIT_CODE]})
+    state = hass.states.get(NEXT_DELIVERY)
+    assert state.state == STATE_UNKNOWN
+    assert state.attributes["tracking_code"] is None
+    get_packages.return_value = packages
+    await poll()
+    state = hass.states.get(NEXT_DELIVERY)
+    assert state.attributes["tracking_code"] == SECOND_IN_TRANSIT_CODE
 
 
 async def test_packages_that_return_after_a_restart_are_not_new(
@@ -212,3 +230,10 @@ async def test_a_missing_package_past_the_retention_is_dropped(
     await poll(timedelta(days=6))
     assert DELIVERED_CODE not in _package_codes(hass)
     assert IN_TRANSIT_CODE in _package_codes(hass)
+
+
+async def test_an_unloaded_entry_no_longer_touches_the_registries(hass, loaded_entry):
+    coordinator = loaded_entry.runtime_data.coordinator
+    await hass.config_entries.async_unload(loaded_entry.entry_id)
+    coordinator.async_set_updated_data(CorreiosTrackedPackages(packages={}))
+    assert _package_codes(hass) == TRACKED_CODES
