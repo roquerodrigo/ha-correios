@@ -26,13 +26,11 @@ class CorreiosPackageUpdateEvent(CorreiosEntity, EventEntity):
 
         O estado é gravado uma vez por mudança porque uma entidade de evento só
         guarda o último evento recebido, e uma atualização pode movimentar
-        vários pacotes.
+        vários pacotes. O estado atual vai antes: depois de uma queda, o evento sairia
+        direto de ``unavailable``, transição que as automações ignoram.
         """
-        changes = self.coordinator.latest_changes
-        if not changes:
-            super()._handle_coordinator_update()
-            return
-        for change in changes:
+        super()._handle_coordinator_update()
+        for change in self.coordinator.latest_changes:
             package = change.package
             self._trigger_event(
                 change.change_type.value,

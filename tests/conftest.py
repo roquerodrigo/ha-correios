@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import timedelta
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, patch
@@ -175,3 +176,16 @@ def poll(hass, freezer, config_entry) -> Callable:
         await hass.async_block_till_done()
 
     return _poll
+
+
+@pytest.fixture
+def move(get_packages, packages) -> Callable:
+    """Faz o site informar um status novo do pacote em trânsito."""
+
+    def _move(status: str) -> None:
+        get_packages.side_effect = None
+        get_packages.return_value = packages | {
+            IN_TRANSIT_CODE: replace(packages[IN_TRANSIT_CODE], status=status)
+        }
+
+    return _move
