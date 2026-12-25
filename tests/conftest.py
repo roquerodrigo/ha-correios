@@ -1,16 +1,18 @@
-from __future__ import annotations
-
 from datetime import timedelta
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant.util import dt as dt_util
+from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.correios.package_parser import parse_packages
+from custom_components.correios.api.parsers import parse_packages
+from custom_components.correios.const import DOMAIN
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Callable, Generator
+
+    from custom_components.correios.models import CorreiosPackages
 
 
 IN_TRANSIT_CODE = "AA111111111BR"
@@ -18,6 +20,11 @@ SECOND_IN_TRANSIT_CODE = "AA444444444BR"
 DELIVERED_CODE = "BB222222222BR"
 LONG_DELIVERED_CODE = "CC333333333BR"
 SENT_CODE = "DD555555555BR"
+TRACKED_CODES = {IN_TRANSIT_CODE, SECOND_IN_TRANSIT_CODE, DELIVERED_CODE, SENT_CODE}
+CREDENTIALS = {"username": "123.456.789-09", "password": "test-password"}
+TITLE = "***.456.789-**"
+UNIQUE_ID = "123_456_789_09"
+ACCOUNT = "correios_456_789"
 
 
 def raw_timestamp(days_ago: float) -> dict:
@@ -112,16 +119,14 @@ def build_raw_payload() -> dict:
 
 
 @pytest.fixture(autouse=True)
-def fail_on_deprecated_usage(caplog: pytest.LogCaptureFixture) -> Generator:
-    """Falha o teste quando o Home Assistant relata um uso depreciado da integração."""
+def fail_on_deprecated_usage(caplog) -> Generator:
     yield
-    reports = [
+    assert not [
         record.getMessage()
         for phase in ("setup", "call")
         for record in caplog.get_records(phase)
         if record.name == "homeassistant.helpers.frame"
     ]
-    assert not reports
 
 
 @pytest.fixture
@@ -130,31 +135,43 @@ def raw_payload() -> dict:
 
 
 @pytest.fixture
-def packages(raw_payload: dict) -> dict:
+def packages(raw_payload) -> CorreiosPackages:
     return parse_packages(raw_payload)
 
 
 @pytest.fixture
-def mock_api_client(packages: dict) -> Generator:
-    with patch("custom_components.correios.CorreiosApiClient") as mock_class:
-        instance = mock_class.return_value
-        instance.async_get_packages = AsyncMock(return_value=packages)
-        yield instance
+def get_packages(packages) -> Generator:
+    """Substitui a consulta dos pacotes em todo lugar em que o cliente é usado."""
+    with patch(
+        "custom_components.correios.api.client.CorreiosApiClient.async_get_packages",
+        AsyncMock(return_value=packages),
+    ) as mock:
+        yield mock
 
 
 @pytest.fixture
-async def setup_integration(hass, mock_api_client):
-    from pytest_homeassistant.common import MockConfigEntry
-
-    from custom_components.correios.const import DOMAIN
-
+def config_entry(hass) -> MockConfigEntry:
     entry = MockConfigEntry(
-        domain=DOMAIN,
-        title="***.456.789-**",
-        data={"username": "12345678909", "password": "pass"},
-        unique_id="12345678909",
+        domain=DOMAIN, title=TITLE, data=CREDENTIALS, unique_id=UNIQUE_ID
     )
     entry.add_to_hass(hass)
-    await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
     return entry
+
+
+@pytest.fixture
+async def loaded_entry(hass, config_entry, get_packages) -> MockConfigEntry:
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    return config_entry
+
+
+@pytest.fixture
+def poll(hass, freezer, config_entry) -> Callable:
+    """Consulta os pacotes de novo, com o relógio adiantado."""
+
+    async def _poll(after: timedelta = timedelta(minutes=15)) -> None:
+        freezer.tick(after)
+        await config_entry.runtime_data.coordinator.async_refresh()
+        await hass.async_block_till_done()
+
+    return _poll

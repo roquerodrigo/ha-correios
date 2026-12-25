@@ -175,6 +175,7 @@ async def test_devices_keep_their_identity(hass, existing_entry):
             "1",
             {
                 "friendly_name": "Correios ***.456.789-** Packages in transit",
+                "icon": "mdi:truck-delivery",
                 "state_class": "measurement",
                 "tracking_codes": [CODE],
             },
@@ -184,6 +185,7 @@ async def test_devices_keep_their_identity(hass, existing_entry):
             "1",
             {
                 "friendly_name": "Correios ***.456.789-** Sent packages in transit",
+                "icon": "mdi:truck-fast-outline",
                 "state_class": "measurement",
                 "tracking_codes": [SENT_CODE],
             },
@@ -195,6 +197,7 @@ async def test_devices_keep_their_identity(hass, existing_entry):
                 "device_class": "timestamp",
                 "expected_delivery": "2026-09-25",
                 "friendly_name": "Correios ***.456.789-** Next delivery",
+                "icon": "mdi:calendar-clock",
                 "tracking_code": CODE,
             },
         ),
@@ -222,6 +225,7 @@ async def test_devices_keep_their_identity(hass, existing_entry):
                 ],
                 "expected_delivery": "2026-09-25",
                 "friendly_name": "Teclado",
+                "icon": "mdi:package-variant-closed",
                 "last_event_at": "2026-09-18T00:00:00-03:00",
                 "location": "Valinhos - SP",
                 "tracking_code": CODE,
@@ -234,12 +238,16 @@ async def test_devices_keep_their_identity(hass, existing_entry):
             {
                 "device_class": "timestamp",
                 "friendly_name": f"Package {SENT_CODE} Expected delivery",
+                "icon": "mdi:calendar-clock",
             },
         ),
         (
             f"{PACKAGE_SENSOR}_tracking_number",
             SENT_CODE,
-            {"friendly_name": f"Package {SENT_CODE} Tracking number"},
+            {
+                "friendly_name": f"Package {SENT_CODE} Tracking number",
+                "icon": "mdi:barcode",
+            },
         ),
     ],
 )
@@ -269,6 +277,7 @@ async def test_the_event_keeps_its_attributes(hass, existing_entry, aioclient_mo
         "event_types": ["new_package", "status_changed", "delivered"],
         "expected_delivery": "2026-09-25",
         "friendly_name": "Correios ***.456.789-** Package update",
+        "icon": "mdi:package-variant",
         "location": "Valinhos - SP",
         "status": "Objeto entregue ao destinatário",
         "tracking_code": CODE,

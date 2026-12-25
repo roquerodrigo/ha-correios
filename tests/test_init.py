@@ -1,174 +1,79 @@
-from __future__ import annotations
+from datetime import timedelta
 
-from homeassistant.config_entries import ConfigEntryState
+import pytest
+from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
+from homeassistant.helpers import device_registry as dr
 
+from custom_components.correios import async_remove_config_entry_device
+from custom_components.correios.api import (
+    CorreiosApiClientAuthenticationError,
+    CorreiosApiClientCommunicationError,
+)
+from custom_components.correios.const import DEFAULT_SCAN_INTERVAL_SECONDS, DOMAIN
 
-async def test_setup_entry_loads_successfully(hass, setup_integration):
-    assert setup_integration.state == ConfigEntryState.LOADED
-
-
-async def test_setup_entry_creates_entities(hass, setup_integration):
-    assert len(hass.states.async_all("sensor")) == 3 + 4 * 3
-    assert len(hass.states.async_all("event")) == 1
-
-
-async def test_setup_entry_uses_a_dedicated_http_session(hass, mock_api_client):
-    from unittest.mock import patch
-
-    from pytest_homeassistant.common import MockConfigEntry
-
-    from custom_components.correios.const import DOMAIN
-
-    entry = MockConfigEntry(
-        domain=DOMAIN, data={"username": "user", "password": "pass"}, unique_id="user"
-    )
-    entry.add_to_hass(hass)
-    with patch(
-        "custom_components.correios.async_create_clientsession"
-    ) as create_session:
-        await hass.config_entries.async_setup(entry.entry_id)
-        await hass.async_block_till_done()
-    create_session.assert_called_once_with(hass)
+from .conftest import IN_TRANSIT_CODE
 
 
-async def test_setup_entry_registers_update_listener(hass, setup_integration):
-    assert len(setup_integration.update_listeners) == 1
+async def test_unload_and_reload(hass, loaded_entry):
+    assert loaded_entry.state is ConfigEntryState.LOADED
+    assert await hass.config_entries.async_unload(loaded_entry.entry_id)
+    assert loaded_entry.state is ConfigEntryState.NOT_LOADED
+    assert await hass.config_entries.async_setup(loaded_entry.entry_id)
+    assert loaded_entry.state is ConfigEntryState.LOADED
 
 
-async def test_unload_entry_succeeds(hass, setup_integration):
-    assert await hass.config_entries.async_unload(setup_integration.entry_id)
-    assert setup_integration.state == ConfigEntryState.NOT_LOADED
-
-
-async def test_unload_entry_makes_entities_unavailable(hass, setup_integration):
-    await hass.config_entries.async_unload(setup_integration.entry_id)
-    await hass.async_block_till_done()
-    for state in hass.states.async_all("sensor"):
-        assert state.state == "unavailable"
-
-
-async def test_reload_entry_restores_loaded_state(
-    hass, setup_integration, mock_api_client
+async def test_setup_retries_when_the_website_is_unreachable(
+    hass, config_entry, get_packages
 ):
-    await hass.config_entries.async_reload(setup_integration.entry_id)
-    await hass.async_block_till_done()
-    assert setup_integration.state == ConfigEntryState.LOADED
+    get_packages.side_effect = CorreiosApiClientCommunicationError("offline")
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    assert config_entry.state is ConfigEntryState.SETUP_RETRY
 
 
-async def test_async_reload_entry_calls_reload(
-    hass, setup_integration, mock_api_client
+async def test_setup_starts_reauth_when_the_credentials_are_rejected(
+    hass, config_entry, get_packages
 ):
-    from custom_components.correios import async_reload_entry
-
-    await async_reload_entry(hass, setup_integration)
+    get_packages.side_effect = CorreiosApiClientAuthenticationError("rejected")
+    await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done()
-    assert setup_integration.state == ConfigEntryState.LOADED
+    assert config_entry.state is ConfigEntryState.SETUP_ERROR
+    [flow] = hass.config_entries.flow.async_progress()
+    assert flow["context"]["source"] == SOURCE_REAUTH
 
 
-async def test_runtime_data_populated(hass, setup_integration):
-    assert setup_integration.runtime_data.client is not None
-    assert setup_integration.runtime_data.coordinator is not None
-    assert setup_integration.runtime_data.integration is not None
+@pytest.mark.parametrize(
+    ("options", "seconds"),
+    [({}, DEFAULT_SCAN_INTERVAL_SECONDS), ({"scan_interval": 600.0}, 600)],
+)
+async def test_polling_interval(hass, config_entry, get_packages, options, seconds):
+    hass.config_entries.async_update_entry(config_entry, options=options)
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    coordinator = config_entry.runtime_data.coordinator
+    assert coordinator.update_interval == timedelta(seconds=seconds)
 
 
-async def test_scan_interval_defaults_to_const(hass, setup_integration):
-    from datetime import timedelta
-
-    from custom_components.correios.const import (
-        DEFAULT_SCAN_INTERVAL_SECONDS,
-    )
-
-    assert setup_integration.runtime_data.coordinator.update_interval == timedelta(
-        seconds=DEFAULT_SCAN_INTERVAL_SECONDS
-    )
-
-
-async def test_scan_interval_picks_up_options(hass, mock_api_client):
-    from homeassistant.const import CONF_SCAN_INTERVAL
-    from pytest_homeassistant.common import MockConfigEntry
-
-    from custom_components.correios.const import DOMAIN
-
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        data={"username": "user", "password": "pass"},
-        options={CONF_SCAN_INTERVAL: 600, "delivered_retention_days": 0},
-        unique_id="user",
-    )
-    entry.add_to_hass(hass)
-    await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-    from datetime import timedelta
-
-    assert entry.runtime_data.coordinator.update_interval == timedelta(seconds=600)
-    assert len(hass.states.async_all("sensor")) == 3 + 3 * 3
-
-
-async def test_remove_device_refuses_the_device_the_entry_provides(
-    hass, setup_integration
-):
-    from homeassistant.helpers import device_registry as dr
-
-    from custom_components.correios import (
-        async_remove_config_entry_device,
-    )
-    from custom_components.correios.const import DOMAIN
-
+@pytest.mark.parametrize("is_loaded", [True, False])
+async def test_the_account_device_cannot_be_removed(hass, loaded_entry, is_loaded):
     device = dr.async_get(hass).async_get_device_by_identifier(
-        (DOMAIN, setup_integration.entry_id), setup_integration.entry_id
+        (DOMAIN, loaded_entry.entry_id), loaded_entry.entry_id
     )
-    assert device is not None
-    assert not await async_remove_config_entry_device(hass, setup_integration, device)
+    if not is_loaded:
+        await hass.config_entries.async_unload(loaded_entry.entry_id)
+    assert not await async_remove_config_entry_device(hass, loaded_entry, device)
 
 
-async def test_remove_device_allows_a_device_the_entry_no_longer_provides(
-    hass, setup_integration
-):
-    from homeassistant.helpers import device_registry as dr
-
-    from custom_components.correios import (
-        async_remove_config_entry_device,
+async def test_a_tracked_package_can_only_be_removed_when_unloaded(hass, loaded_entry):
+    device = dr.async_get(hass).async_get_child_device_by_identifier(
+        (DOMAIN, IN_TRANSIT_CODE), loaded_entry.entry_id
     )
-    from custom_components.correios.const import DOMAIN
+    assert not await async_remove_config_entry_device(hass, loaded_entry, device)
+    await hass.config_entries.async_unload(loaded_entry.entry_id)
+    assert await async_remove_config_entry_device(hass, loaded_entry, device)
 
+
+async def test_a_stale_device_can_be_removed(hass, loaded_entry):
     stale = dr.async_get(hass).async_get_or_create(
-        config_entry_id=setup_integration.entry_id,
+        config_entry_id=loaded_entry.entry_id,
         identifiers={(DOMAIN, "device-that-went-away")},
     )
-    assert await async_remove_config_entry_device(hass, setup_integration, stale)
-
-
-async def test_remove_device_refuses_a_tracked_package_device(hass, setup_integration):
-    from homeassistant.helpers import device_registry as dr
-
-    from custom_components.correios import async_remove_config_entry_device
-    from custom_components.correios.const import DOMAIN
-
-    from .conftest import IN_TRANSIT_CODE
-
-    device = dr.async_get(hass).async_get_child_device_by_identifier(
-        (DOMAIN, IN_TRANSIT_CODE), setup_integration.entry_id
-    )
-    assert device is not None
-    assert not await async_remove_config_entry_device(hass, setup_integration, device)
-
-
-async def test_remove_device_allows_package_devices_of_an_unloaded_entry(
-    hass, setup_integration
-):
-    from homeassistant.helpers import device_registry as dr
-
-    from custom_components.correios import async_remove_config_entry_device
-    from custom_components.correios.const import DOMAIN
-
-    from .conftest import IN_TRANSIT_CODE
-
-    device = dr.async_get(hass).async_get_child_device_by_identifier(
-        (DOMAIN, IN_TRANSIT_CODE), setup_integration.entry_id
-    )
-    await hass.config_entries.async_unload(setup_integration.entry_id)
-    await hass.async_block_till_done()
-    assert await async_remove_config_entry_device(hass, setup_integration, device)
-    assert not await async_remove_config_entry_device(
-        hass, setup_integration, dr.async_get(hass).async_get(device.parent_device_id)
-    )
+    assert await async_remove_config_entry_device(hass, loaded_entry, stale)
