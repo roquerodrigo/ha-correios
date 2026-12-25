@@ -24,13 +24,20 @@ class CorreiosPackagesInTransitSensor(CorreiosEntity, SensorEntity):
         """Retorna os códigos de rastreamento dos pacotes contados."""
         return [
             package.tracking_code
-            for package in self.packages.values()
+            for package in self.tracked.packages.values()
             if package.direction is self._direction and not package.delivered
         ]
 
     @property
-    def native_value(self) -> int:
-        """Retorna quantos pacotes estão a caminho."""
+    def native_value(self) -> int | None:
+        """
+        Retorna quantos pacotes estão a caminho.
+
+        Enquanto houver pacotes sem confirmação do site a contagem é desconhecida:
+        contar só os listados mostraria 0 depois de uma listagem vazia.
+        """
+        if self.tracked.unconfirmed_codes:
+            return None
         return len(self.tracking_codes)
 
     @property

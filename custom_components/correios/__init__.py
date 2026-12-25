@@ -1,30 +1,25 @@
 """Integração dos Correios para o Home Assistant."""
 
-from datetime import timedelta
 from typing import TYPE_CHECKING, cast
 
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import CONF_SCAN_INTERVAL, Platform
+from homeassistant.const import Platform
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.loader import async_get_loaded_integration
 
 from .api import CorreiosApiClient
 from .card import CorreiosCardRegistration
-from .const import (
-    CONF_DELIVERED_RETENTION_DAYS,
-    DEFAULT_DELIVERED_RETENTION_DAYS,
-    DEFAULT_SCAN_INTERVAL_SECONDS,
-    DOMAIN,
-)
+from .const import DOMAIN
 from .coordinators import CorreiosPackagesCoordinator
 from .devices import CorreiosAccountDevice, CorreiosPackageDevice
 from .models import CorreiosData
+from .registry import CorreiosPackageRegistry
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.device_registry import AnyDeviceEntry
 
-    from .models import CorreiosConfigData, CorreiosConfigEntry, CorreiosOptionsData
+    from .models import CorreiosConfigData, CorreiosConfigEntry
 
 PLATFORMS: tuple[Platform, ...] = (Platform.EVENT, Platform.SENSOR)
 
@@ -35,7 +30,6 @@ async def async_setup_entry(
 ) -> bool:
     """Configura os Correios a partir de uma config entry."""
     config = cast("CorreiosConfigData", entry.data)
-    options = cast("CorreiosOptionsData", entry.options)
     coordinator = CorreiosPackagesCoordinator(
         hass=hass,
         config_entry=entry,
@@ -44,14 +38,7 @@ async def async_setup_entry(
             password=config["password"],
             session=async_create_clientsession(hass),
         ),
-        scan_interval=timedelta(
-            seconds=options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL_SECONDS)
-        ),
-        delivered_retention=timedelta(
-            days=options.get(
-                CONF_DELIVERED_RETENTION_DAYS, DEFAULT_DELIVERED_RETENTION_DAYS
-            )
-        ),
+        registered_codes=CorreiosPackageRegistry(hass, entry).tracking_codes,
     )
     await coordinator.async_config_entry_first_refresh()
 
@@ -98,9 +85,9 @@ async def async_remove_config_entry_device(
     sobra pode ser excluída.
     """
     tracked_codes = (
-        entry.runtime_data.coordinator.data
+        entry.runtime_data.coordinator.data.tracking_codes
         if entry.state is ConfigEntryState.LOADED
-        else {}
+        else frozenset()
     )
     provided_identifiers = {CorreiosAccountDevice(entry).identifier} | {
         CorreiosPackageDevice.identifier_for(tracking_code)

@@ -1,39 +1,42 @@
 """Coordinator que consulta os pacotes da conta."""
 
-from typing import TYPE_CHECKING
+from datetime import timedelta
+from typing import TYPE_CHECKING, cast
 
+from homeassistant.const import CONF_SCAN_INTERVAL
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from ..api import (
-    CorreiosApiClientAuthenticationError,
-    CorreiosApiClientError,
-)
+from ..api import CorreiosApiClientAuthenticationError, CorreiosApiClientError
 from ..const import (
+    CONF_DELIVERED_RETENTION_DAYS,
+    DEFAULT_DELIVERED_RETENTION_DAYS,
+    DEFAULT_SCAN_INTERVAL_SECONDS,
     DOMAIN,
     FAILURE_GRACE_PERIOD,
     LOGGER,
-    MISSING_PACKAGE_GRACE_PERIOD,
 )
-from ..tracking import detect_package_changes
+from ..models import CorreiosTrackedPackages
+from ..tracking import CorreiosMissingPackages, detect_package_changes
 
 if TYPE_CHECKING:
-    from datetime import datetime, timedelta
+    from datetime import datetime
 
     from homeassistant.core import HomeAssistant
 
     from ..api import CorreiosApiClient
     from ..models import (
         CorreiosConfigEntry,
+        CorreiosOptionsData,
         CorreiosPackage,
         CorreiosPackageChange,
         CorreiosPackages,
     )
 
 
-class CorreiosPackagesCoordinator(DataUpdateCoordinator["CorreiosPackages"]):
-    """Coordinator com os pacotes que ainda vale exibir, por código de rastreamento."""
+class CorreiosPackagesCoordinator(DataUpdateCoordinator["CorreiosTrackedPackages"]):
+    """Consulta os pacotes e mantém os que ainda vale exibir."""
 
     config_entry: CorreiosConfigEntry
 
@@ -42,10 +45,19 @@ class CorreiosPackagesCoordinator(DataUpdateCoordinator["CorreiosPackages"]):
         hass: HomeAssistant,
         config_entry: CorreiosConfigEntry,
         client: CorreiosApiClient,
-        scan_interval: timedelta,
-        delivered_retention: timedelta,
+        registered_codes: frozenset[str],
     ) -> None:
-        """Inicializa com o cliente da conta e as opções da entry."""
+        """
+        Inicializa com o cliente da conta e as opções guardadas na entry.
+
+        ``registered_codes`` são os pacotes que o Home Assistant já conhece. Sem
+        eles, uma listagem vazia logo depois de uma reinicialização apagaria todos,
+        com os nomes e as áreas que o usuário deu.
+        """
+        options = cast("CorreiosOptionsData", config_entry.options)
+        scan_interval = timedelta(
+            seconds=options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL_SECONDS)
+        )
         super().__init__(
             hass=hass,
             logger=LOGGER,
@@ -55,68 +67,69 @@ class CorreiosPackagesCoordinator(DataUpdateCoordinator["CorreiosPackages"]):
             config_entry=config_entry,
         )
         self._client = client
-        self._delivered_retention = delivered_retention
+        self._registered_codes = registered_codes
+        self._delivered_retention = timedelta(
+            days=options.get(
+                CONF_DELIVERED_RETENTION_DAYS, DEFAULT_DELIVERED_RETENTION_DAYS
+            )
+        )
+        self._missing_packages = CorreiosMissingPackages(scan_interval)
         self._first_failure_at: datetime | None = None
-        self._missing_since: dict[str, datetime] = {}
         self.latest_changes: tuple[CorreiosPackageChange, ...] = ()
 
-    async def _async_update_data(self) -> CorreiosPackages:
+    async def _async_update_data(self) -> CorreiosTrackedPackages:
         """Busca os pacotes, tolerando quedas mais curtas que o período de carência."""
         try:
-            packages = await self._client.async_get_packages()
+            listed = await self._client.async_get_packages()
         except CorreiosApiClientAuthenticationError as exception:
             raise ConfigEntryAuthFailed(exception) from exception
         except CorreiosApiClientError as exception:
             return self._handle_failure(exception)
 
         self._first_failure_at = None
-        previous: CorreiosPackages | None = self.data
-        kept_missing = self._missing_packages_within_grace(previous, packages)
-        relevant = {
-            tracking_code: package
-            for tracking_code, package in packages.items()
-            if self._is_relevant(package)
-        } | kept_missing
-        self.latest_changes = detect_package_changes(previous, relevant)
+        previous: CorreiosTrackedPackages | None = self.data
+        tracked = self._tracked_packages(previous, listed)
+        self.latest_changes = detect_package_changes(previous, tracked)
         LOGGER.debug(
-            "Fetched %d packages, %d relevant, %d missing but kept, %d changed",
-            len(packages),
-            len(relevant),
-            len(kept_missing),
+            "Fetched %d packages, %d tracked, %d missing but kept, %d changed",
+            len(listed),
+            len(tracked.tracking_codes),
+            len(tracked.tracking_codes - listed.keys()),
             len(self.latest_changes),
         )
-        return relevant
+        return tracked
 
-    def _missing_packages_within_grace(
+    def _tracked_packages(
         self,
-        previous: CorreiosPackages | None,
-        packages: CorreiosPackages,
-    ) -> CorreiosPackages:
+        previous: CorreiosTrackedPackages | None,
+        listed: CorreiosPackages,
+    ) -> CorreiosTrackedPackages:
         """
-        Mantém, com os últimos valores conhecidos, os pacotes que sumiram há pouco.
+        Junta os pacotes listados aos que sumiram há menos que a carência.
 
-        O site às vezes responde com a listagem vazia ou incompleta para uma
-        sessão válida, e o pacote volta na consulta seguinte. Descartá-lo na hora
-        apagaria o sensor, faria as contagens oscilarem e anunciaria o retorno
-        como um pacote novo; só uma ausência que dura mais que a carência é
-        tratada como a saída real do pacote.
+        Um pacote ausente mantém os últimos valores conhecidos. O que o site ainda
+        não listou desde o início não tem valores, e fica sem confirmação.
         """
-        now = dt_util.utcnow()
-        missing = {
+        if previous is None:
+            previous = CorreiosTrackedPackages(
+                packages={}, unconfirmed_codes=self._registered_codes
+            )
+        kept_codes = self._missing_packages.update(
+            previous.tracking_codes - listed.keys()
+        )
+        last_known = {
             tracking_code: package
-            for tracking_code, package in (previous or {}).items()
-            if tracking_code not in packages
+            for tracking_code, package in previous.packages.items()
+            if tracking_code in kept_codes
         }
-        self._missing_since = {
-            tracking_code: self._missing_since.get(tracking_code, now)
-            for tracking_code in missing
-        }
-        return {
-            tracking_code: package
-            for tracking_code, package in missing.items()
-            if now - self._missing_since[tracking_code] < MISSING_PACKAGE_GRACE_PERIOD
-            and self._is_relevant(package)
-        }
+        return CorreiosTrackedPackages(
+            packages={
+                tracking_code: package
+                for tracking_code, package in (listed | last_known).items()
+                if self._is_relevant(package)
+            },
+            unconfirmed_codes=previous.unconfirmed_codes & kept_codes,
+        )
 
     def _is_relevant(self, package: CorreiosPackage) -> bool:
         """Mantém os pacotes a caminho e os entregues dentro da retenção."""
@@ -126,7 +139,9 @@ class CorreiosPackagesCoordinator(DataUpdateCoordinator["CorreiosPackages"]):
             return False
         return dt_util.utcnow() - package.last_event_at <= self._delivered_retention
 
-    def _handle_failure(self, exception: CorreiosApiClientError) -> CorreiosPackages:
+    def _handle_failure(
+        self, exception: CorreiosApiClientError
+    ) -> CorreiosTrackedPackages:
         """
         Serve os últimos dados conhecidos enquanto a queda é mais curta que a carência.
 
@@ -141,7 +156,7 @@ class CorreiosPackagesCoordinator(DataUpdateCoordinator["CorreiosPackages"]):
         if self._first_failure_at is None:
             self._first_failure_at = now
 
-        last_known_data: CorreiosPackages | None = self.data
+        last_known_data: CorreiosTrackedPackages | None = self.data
         if (
             last_known_data is not None
             and now - self._first_failure_at < FAILURE_GRACE_PERIOD

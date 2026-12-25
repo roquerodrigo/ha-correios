@@ -14,7 +14,6 @@ if TYPE_CHECKING:
         CorreiosDiagnosticsPackage,
         CorreiosDiagnosticsPayload,
         CorreiosPackage,
-        CorreiosPackages,
     )
 
 # O título da entrada é derivado do login: CPF parcial, CNPJ ou e-mail.
@@ -58,10 +57,8 @@ async def async_get_config_entry_diagnostics(
             set(TO_REDACT),
         ),
     )
-    packages: CorreiosPackages | None = entry.runtime_data.coordinator.data
+    packages = entry.runtime_data.coordinator.data.packages
     return {
         "entry": diag_entry,
-        "packages": [
-            _package_diagnostics(package) for package in (packages or {}).values()
-        ],
+        "packages": [_package_diagnostics(package) for package in packages.values()],
     }

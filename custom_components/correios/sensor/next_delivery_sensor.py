@@ -39,7 +39,7 @@ class CorreiosNextDeliverySensor(CorreiosEntity, SensorEntity):
         """Retorna o pacote previsto para chegar primeiro, se algum tiver data."""
         expected = [
             package
-            for package in self.packages.values()
+            for package in self.tracked.packages.values()
             if package.direction is CorreiosPackageDirection.RECEIVED
             and not package.delivered
             and package.expected_delivery is not None

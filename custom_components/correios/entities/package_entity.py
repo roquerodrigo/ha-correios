@@ -53,10 +53,10 @@ class CorreiosPackageEntity(CorreiosEntity):
 
     @property
     def package(self) -> CorreiosPackage | None:
-        """Retorna o pacote desta entidade, enquanto ele for rastreado."""
-        return self.packages.get(self._tracking_code)
+        """Retorna o pacote desta entidade, se o site já o listou."""
+        return self.tracked.packages.get(self._tracking_code)
 
     @property
     def available(self) -> bool:
-        """Fica indisponível quando o pacote deixa de ser rastreado."""
+        """Fica indisponível enquanto não há dados do pacote."""
         return super().available and self.package is not None
