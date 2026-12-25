@@ -1,5 +1,6 @@
+import asyncio
 import json
-import socket
+import traceback
 from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, MagicMock
 
@@ -14,10 +15,8 @@ from custom_components.correios.api import (
     CorreiosApiClientError,
     CorreiosApiClientListingExpiredError,
 )
-from custom_components.correios.api.client import (
-    MAX_LISTING_PAGES,
-    _sanitized_error_text,
-)
+from custom_components.correios.api import client as client_module
+from custom_components.correios.api.client import MAX_LISTING_PAGES
 from custom_components.correios.const import (
     LOGIN_ENTRY_URL,
     PACKAGES_URL,
@@ -61,10 +60,6 @@ def _response(body="", status=200, url=PACKAGES_URL):
     response.status = status
     response.url = URL(url)
     response.text = AsyncMock(return_value=body)
-    if status >= 400:
-        response.raise_for_status.side_effect = aiohttp.ClientResponseError(
-            request_info=MagicMock(), history=(), status=status
-        )
     return response
 
 
@@ -90,12 +85,6 @@ def _client(session) -> CorreiosApiClient:
     return CorreiosApiClient(
         username="12345678909", password=",p@ss&w=rd%", session=session
     )
-
-
-def test_exception_hierarchy():
-    assert issubclass(CorreiosApiClientCommunicationError, CorreiosApiClientError)
-    assert issubclass(CorreiosApiClientAuthenticationError, CorreiosApiClientError)
-    assert issubclass(CorreiosApiClientError, Exception)
 
 
 async def test_get_packages_with_live_session(raw_payload):
@@ -310,37 +299,83 @@ async def test_unusable_next_page_raises_api_error(page_body, message):
         await _client(session).async_get_packages()
 
 
-async def test_non_json_body_raises_api_error():
-    with pytest.raises(CorreiosApiClientError, match="not JSON"):
-        await _client(FakeSession(_response("<html/>"))).async_get_packages()
+@pytest.mark.parametrize(
+    ("outcome", "error", "message"),
+    [
+        (
+            _response("<html/>"),
+            CorreiosApiClientError,
+            "Failed to fetch /app/rastrocpfcnpj.php: the answer is not JSON",
+        ),
+        (
+            _response(status=404),
+            CorreiosApiClientCommunicationError,
+            "Failed to fetch /app/rastrocpfcnpj.php: HTTP 404",
+        ),
+        (
+            _response(status=503),
+            CorreiosApiClientCommunicationError,
+            "Failed to fetch /app/rastrocpfcnpj.php: HTTP 503",
+        ),
+        (
+            aiohttp.ServerDisconnectedError(),
+            CorreiosApiClientCommunicationError,
+            "Failed to fetch /app/rastrocpfcnpj.php: ServerDisconnectedError",
+        ),
+        (
+            UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte"),
+            CorreiosApiClientError,
+            "Failed to fetch /app/rastrocpfcnpj.php: the answer is not text",
+        ),
+        (
+            _response(json.dumps({"erro": True, "codigo": None})),
+            CorreiosApiClientError,
+            "Failed to list packages: the website gave no reason",
+        ),
+    ],
+)
+async def test_failures(outcome, error, message):
+    session = FakeSession(outcome, _response(LOGGED_IN, url=SESSION_STATUS_URL))
+    with pytest.raises(CorreiosApiClientError) as raised:
+        await _client(session).async_get_packages()
+    assert type(raised.value) is error
+    assert str(raised.value) == message
 
 
-async def test_http_error_raises_communication_error():
-    session = FakeSession(_response(status=503))
-    with pytest.raises(CorreiosApiClientCommunicationError, match="Error fetching"):
+async def test_an_answer_redirected_to_the_login_quotes_no_session():
+    login_page = "https://cas.correios.com.br/login;jsessionid=test-session"
+    session = FakeSession(_response("<html/>", url=login_page))
+    with pytest.raises(CorreiosApiClientError, match="/login: the answer is not JSON"):
         await _client(session).async_get_packages()
 
 
-@pytest.mark.parametrize(
-    ("failure", "message"),
-    [
-        (TimeoutError("timed out"), "Timeout"),
-        (aiohttp.ClientError("refused"), "Error fetching"),
-        (socket.gaierror("dns"), "Error fetching"),
-    ],
-)
-async def test_transport_failures_raise_communication_error(failure, message):
-    with pytest.raises(CorreiosApiClientCommunicationError, match=message):
-        await _client(FakeSession(failure)).async_get_packages()
+async def test_a_request_that_is_never_answered(monkeypatch):
+    class SilentSession:
+        @asynccontextmanager
+        async def request(self, **_kwargs):
+            await asyncio.Event().wait()
+            yield
+
+    monkeypatch.setattr(client_module, "REQUEST_TIMEOUT_SECONDS", 0.01)
+    with pytest.raises(
+        CorreiosApiClientCommunicationError, match=r"no answer in 0\.01 s"
+    ):
+        async with asyncio.timeout(1):
+            await _client(SilentSession()).async_get_packages()
 
 
-async def test_error_message_hides_the_single_sign_on_ticket():
-    failure = aiohttp.ClientError(f"GET {SERVICE_URL}?ticket=ST-secret failed")
-    with pytest.raises(CorreiosApiClientCommunicationError) as excinfo:
-        await _client(FakeSession(failure)).async_get_packages()
-    assert "ST-secret" not in str(excinfo.value)
-    assert "<redacted>" in str(excinfo.value)
-
-
-def test_sanitized_error_text_keeps_text_without_a_query_string():
-    assert _sanitized_error_text(TimeoutError("timed out")) == "timed out"
+@pytest.mark.parametrize("status", [None, 503])
+async def test_a_failed_login_quotes_no_secret(status):
+    login_url = f"{CAS_LOGIN_URL.replace('?', ';jsessionid=test-session?')}"
+    failure = (
+        _response(status=status)
+        if status
+        else aiohttp.ClientError(f"POST {login_url}&ticket=test-ticket")
+    )
+    session = FakeSession(_response(LOGIN_FORM, url=login_url), failure)
+    with pytest.raises(CorreiosApiClientCommunicationError) as raised:
+        await _client(session).async_authenticate()
+    dump = "".join(traceback.format_exception(raised.value))
+    assert str(raised.value).startswith("Failed to fetch /login: ")
+    for secret in ("test-ticket", "test-session", ",p@ss&w=rd%", "12345678909"):
+        assert secret not in dump
