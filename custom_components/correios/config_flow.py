@@ -134,11 +134,13 @@ class CorreiosFlowHandler(ConfigFlow, domain=DOMAIN):
         user_input: CorreiosConfigData,
     ) -> dict[str, str]:
         """Testa as credenciais e retorna os erros do formulário, vazio no sucesso."""
+        # O login do site é por cookies, que não podem ir para a sessão compartilhada.
+        session = async_create_clientsession(self.hass, auto_cleanup=False)
         try:
             await CorreiosApiClient(
                 username=user_input["username"],
                 password=user_input["password"],
-                session=async_create_clientsession(self.hass),
+                session=session,
             ).async_authenticate()
         except CorreiosApiClientAuthenticationError as exception:
             LOGGER.debug("Credentials rejected: %s", exception)
@@ -149,4 +151,6 @@ class CorreiosFlowHandler(ConfigFlow, domain=DOMAIN):
         except CorreiosApiClientError:
             LOGGER.exception("Failed to validate credentials")
             return {"base": "unknown"}
+        finally:
+            session.detach()
         return {}
