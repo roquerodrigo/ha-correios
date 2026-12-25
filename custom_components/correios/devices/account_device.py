@@ -1,7 +1,5 @@
 """Dispositivo que representa a conta de uma config entry."""
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 from homeassistant.helpers import device_registry as dr
@@ -12,7 +10,7 @@ from ..const import DOMAIN, TRACKING_PAGE_URL
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
-    from ..data import CorreiosConfigEntry
+    from ..models import CorreiosConfigEntry
 
 
 class CorreiosAccountDevice:

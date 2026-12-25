@@ -1,7 +1,5 @@
 """Subdispositivo que representa um pacote rastreado."""
 
-from __future__ import annotations
-
 from homeassistant.helpers.device_registry import ChildDeviceInfo
 
 from ..const import DOMAIN

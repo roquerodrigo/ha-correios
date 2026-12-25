@@ -1,7 +1,5 @@
 """Suporte a diagnostics dos correios."""
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING, cast
 
 from homeassistant.components.diagnostics import async_redact_data
@@ -10,7 +8,7 @@ from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
-    from .data import (
+    from .models import (
         CorreiosConfigEntry,
         CorreiosDiagnosticsEntry,
         CorreiosDiagnosticsPackage,
