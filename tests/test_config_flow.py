@@ -92,6 +92,24 @@ async def test_user_aborts_on_a_configured_account(hass, config_entry):
     assert result["reason"] == "already_configured"
 
 
+async def test_validation_releases_its_session(hass):
+    with patch(
+        "custom_components.correios.config_flow.async_create_clientsession"
+    ) as create:
+        await _submit(hass, await _start_user_flow(hass), CREDENTIALS)
+    create.assert_called_once_with(hass, auto_cleanup=False)
+    create.return_value.detach.assert_called_once_with()
+
+
+async def test_validation_releases_its_session_after_a_failure(hass, authenticate):
+    authenticate.side_effect = CorreiosApiClientCommunicationError("offline")
+    with patch(
+        "custom_components.correios.config_flow.async_create_clientsession"
+    ) as create:
+        await _submit(hass, await _start_user_flow(hass), CREDENTIALS)
+    create.return_value.detach.assert_called_once_with()
+
+
 @UPDATES
 async def test_new_credentials_reload_a_loaded_entry_once(
     hass, loaded_entry, get_packages, start, reason
