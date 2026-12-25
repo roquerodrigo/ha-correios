@@ -28,6 +28,8 @@ async def test_setup_retries_when_the_website_is_unreachable(
     get_packages.side_effect = CorreiosApiClientCommunicationError("offline")
     await hass.config_entries.async_setup(config_entry.entry_id)
     assert config_entry.state is ConfigEntryState.SETUP_RETRY
+    assert config_entry.error_reason_translation_key == "update_failed"
+    assert config_entry.error_reason_translation_placeholders == {"error": "offline"}
 
 
 async def test_setup_starts_reauth_when_the_credentials_are_rejected(
@@ -37,6 +39,7 @@ async def test_setup_starts_reauth_when_the_credentials_are_rejected(
     await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done()
     assert config_entry.state is ConfigEntryState.SETUP_ERROR
+    assert config_entry.error_reason_translation_key == "invalid_auth"
     [flow] = hass.config_entries.flow.async_progress()
     assert flow["context"]["source"] == SOURCE_REAUTH
 

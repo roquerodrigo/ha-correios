@@ -7,6 +7,10 @@
                 "data": {
                     "username": "Username (CPF, CNPJ or idCorreios)",
                     "password": "Password"
+                },
+                "data_description": {
+                    "username": "The CPF, CNPJ or idCorreios you use to sign in to the Correios website.",
+                    "password": "The password of your Correios account."
                 }
             },
             "reauth_confirm": {
@@ -15,6 +19,10 @@
                 "data": {
                     "username": "Username (CPF, CNPJ or idCorreios)",
                     "password": "Password"
+                },
+                "data_description": {
+                    "username": "The CPF, CNPJ or idCorreios you use to sign in to the Correios website.",
+                    "password": "The password of your Correios account."
                 }
             },
             "reconfigure": {
@@ -23,6 +31,10 @@
                 "data": {
                     "username": "Username (CPF, CNPJ or idCorreios)",
                     "password": "Password"
+                },
+                "data_description": {
+                    "username": "The CPF, CNPJ or idCorreios you use to sign in to the Correios website.",
+                    "password": "The password of your Correios account."
                 }
             }
         },
@@ -46,6 +58,10 @@
                 "data": {
                     "scan_interval": "Polling interval (seconds)",
                     "delivered_retention_days": "Keep delivered packages for (days)"
+                },
+                "data_description": {
+                    "scan_interval": "How often the list of packages is read, in seconds. The minimum is 300.",
+                    "delivered_retention_days": "How many days a package stays after it is delivered. With 0, it leaves as soon as it is delivered."
                 }
             }
         }
@@ -86,6 +102,14 @@
     "device": {
         "package": {
             "name": "Package {tracking_code}"
+        }
+    },
+    "exceptions": {
+        "invalid_auth": {
+            "message": "The Correios website rejected the username or the password."
+        },
+        "update_failed": {
+            "message": "Failed to read the packages from the Correios website: {error}"
         }
     }
 }
