@@ -32,7 +32,7 @@ que você usa no site e no aplicativo.
 
 ## Requisitos
 
-- Home Assistant 2026.10.4 ou mais recente.
+- Home Assistant 2026.12.3 ou mais recente.
 - Uma conta dos Correios, com o mesmo usuário e a mesma senha do site e do
   aplicativo. O usuário pode ser um CPF, um CNPJ ou um idCorreios.
 - Acesso do Home Assistant à internet.
@@ -48,10 +48,6 @@ que você usa no site e no aplicativo.
    **Link do GitHub** e selecione **Adicionar**.
 2. Selecione **Instalar**.
 3. Reinicie o Home Assistant.
-
-O Marketplace vem com o Home Assistant 2026.11 e versões posteriores. Nas
-versões anteriores, adicione este repositório ao HACS como repositório
-personalizado do tipo **Integração** e instale a partir de lá.
 
 ### Manual
 
