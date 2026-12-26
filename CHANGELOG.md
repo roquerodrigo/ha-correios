@@ -1,5 +1,34 @@
 # Changelog
 
+## [2.0.0](https://github.com/roquerodrigo/ha-correios/compare/v1.3.2...v2.0.0) (2026-12-26)
+
+Esta versão exige o Home Assistant 2026.12.3 e não remove mais pacotes quando a lista do site dos Correios vem incompleta após uma reinicialização.
+
+### Mudanças incompatíveis
+
+- A versão mínima do Home Assistant passa a ser a 2026.12.3; atualize o Home Assistant antes de instalar esta versão. ([#59](https://github.com/roquerodrigo/ha-correios/pull/59))
+
+### Melhorias
+
+- Sem a lista completa de pacotes, as contagens e a próxima entrega não mostram valores possivelmente falsos, e o card informa que está aguardando. ([#59](https://github.com/roquerodrigo/ha-correios/pull/59))
+- Automações criadas a partir do exemplo do README devem incluir `not_to` com `unavailable` e `unknown`, evitando notificações vazias quando o site cai. ([#59](https://github.com/roquerodrigo/ha-correios/pull/59))
+- Os erros exibidos na página da integração passam a ser traduzidos, e os campos dos formulários ganham descrições. ([#59](https://github.com/roquerodrigo/ha-correios/pull/59))
+- As entidades passam a informar o ícone no atributo `icon`. ([#59](https://github.com/roquerodrigo/ha-correios/pull/59))
+- Ao renomear a conta, o nome do dispositivo é atualizado na recarga seguinte. ([#59](https://github.com/roquerodrigo/ha-correios/pull/59))
+- A integração passa a declarar sua categoria e sua conectividade com a nuvem. ([#59](https://github.com/roquerodrigo/ha-correios/pull/59))
+
+### Correções
+
+- Uma lista vazia ou incompleta do site após reiniciar ou recarregar não remove mais pacotes nem os anuncia depois como novos. ([#59](https://github.com/roquerodrigo/ha-correios/pull/59))
+- Mudanças ocorridas durante uma queda longa do site, inclusive entregas, não são mais perdidas pelas automações. ([#59](https://github.com/roquerodrigo/ha-correios/pull/59))
+- A entidade de evento não repete mais a última mudança quando a consulta seguinte falha. ([#59](https://github.com/roquerodrigo/ha-correios/pull/59))
+- O card aparece no painel mesmo que o site dos Correios esteja fora do ar na inicialização. ([#59](https://github.com/roquerodrigo/ha-correios/pull/59))
+- Trocar as credenciais recarrega a integração uma única vez, sem duplicar os logins e as consultas ao site. ([#59](https://github.com/roquerodrigo/ha-correios/pull/59))
+- Testar as credenciais no formulário não deixa mais sessões HTTP abertas. ([#59](https://github.com/roquerodrigo/ha-correios/pull/59))
+- Os erros de consulta informam o motivo da falha sem expor endereços que poderiam conter o identificador da sessão. ([#59](https://github.com/roquerodrigo/ha-correios/pull/59))
+- Falhas temporárias de consulta dentro do período de tolerância não geram mais avisos repetidos no log. ([#59](https://github.com/roquerodrigo/ha-correios/pull/59))
+- Os diagnósticos não incluem mais cidades nem o título da conta e podem ser baixados mesmo quando a integração não carrega. ([#59](https://github.com/roquerodrigo/ha-correios/pull/59))
+
 ## [1.3.2](https://github.com/roquerodrigo/ha-correios/compare/v1.3.1...v1.3.2) (2026-12-14)
 
 A integração passa a exigir o Home Assistant 2026.12.2 e deixa de gerar o aviso de depreciação ao registrar o dispositivo da conta.
