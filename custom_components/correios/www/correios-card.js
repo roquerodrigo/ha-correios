@@ -223,14 +223,15 @@ class CorreiosCard extends HTMLElement {
       );
   }
 
-  // As contagens ficam desconhecidas até o site listar todos os pacotes registrados.
+  // As contagens ficam desconhecidas até o site listar todos os pacotes registrados,
+  // e indisponíveis enquanto a integração inicia ou o site está fora do ar.
   _isUnconfirmed() {
     const hass = this._hass;
     return Object.values(hass.entities ?? {}).some(
       (entry) =>
         entry.platform === INTEGRATION_PLATFORM &&
         COUNT_TRANSLATION_KEYS.includes(entry.translation_key) &&
-        hass.states[entry.entity_id]?.state === "unknown",
+        UNAVAILABLE_STATES.includes(hass.states[entry.entity_id]?.state),
     );
   }
 
