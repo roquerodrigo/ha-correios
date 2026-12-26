@@ -4,10 +4,16 @@
   "after_dependencies": [
     "frontend"
   ],
+  "categories": [
+    "productivity_information"
+  ],
   "codeowners": [
     "@roquerodrigo"
   ],
   "config_flow": true,
+  "connectivity": [
+    "cloud"
+  ],
   "dependencies": [
     "http",
     "lovelace"
