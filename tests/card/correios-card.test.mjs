@@ -81,6 +81,12 @@ for (const [language, waiting] of [
   });
 }
 
+test("counts that are unavailable show neither a count nor an empty list", () => {
+  const html = render("pt-BR", [entity("packages_in_transit", "unavailable")]);
+  assert.match(html, /Aguardando a lista do site dos Correios/);
+  assert.doesNotMatch(html, /em trânsito|Nenhum pacote/);
+});
+
 test("a partial list shows the known packages without a count", () => {
   const html = render("pt-BR", [entity("packages_in_transit", "unknown"), PACKAGE]);
   assert.match(html, /AA111111111BR/);
@@ -96,13 +102,11 @@ test("confirmed packages are counted", () => {
   assert.match(html, /secondary="1 em trânsito"/);
 });
 
-for (const count of ["0", "unavailable"]) {
-  test(`no package and a count of ${count} is an empty list`, () => {
-    const html = render("pt-BR", [entity("packages_in_transit", count)]);
-    assert.match(html, /secondary="0 em trânsito"/);
-    assert.match(html, /Nenhum pacote sendo acompanhado\./);
-  });
-}
+test("no package and a count of 0 is an empty list", () => {
+  const html = render("pt-BR", [entity("packages_in_transit", "0")]);
+  assert.match(html, /secondary="0 em trânsito"/);
+  assert.match(html, /Nenhum pacote sendo acompanhado\./);
+});
 
 test("the card updates when the packages are confirmed", () => {
   const card = createCard();
